@@ -1,6 +1,6 @@
 # Viewpoint Isometric Plus / Viewpoint 等距增强
 
-Version / 版本：0.2.47
+Version / 版本：0.2.49
 
 Authors / 作者：Hesin, GPT6  
 AI-assisted writing / AI 辅助撰稿：ChatGPT
@@ -12,13 +12,12 @@ Use Viewpoint shadows, color, water, grass, accumulated snow and tracks in Proje
 ## 启用与设置 / Activation and settings
 
 1. 启用 Viewpoint、ZombieBuddy 和本模组，然后完全重启游戏。 / Enable Viewpoint, ZombieBuddy and this mod, then restart the game completely.
-2. 按 Delete → 高级 → 附加模组，找到 **Viewpoint 等距增强**。首次使用时在「未启用」中启用；若 Viewpoint 要求确认，请检查其信息后按提示操作。 / Press Delete → Advanced → Addons and find **Viewpoint Isometric Plus**. Enable it from Inactive the first time; review and respond to Viewpoint's confirmation if shown.
-3. 启用后在「运行中」显示；可关闭，也可查看模组信息。关闭不会清除各项功能的设置。 / The entry appears in Running when active. Disable it or inspect its information from the same list. Disabling retains feature preferences.
-4. 在 **Delete → 选项 → Viewpoint 等距增强** 调整全部设置，附加模组卡片的设置入口也可跳转至此。 / Configure all features in **Delete → Options → Viewpoint Isometric Plus**; the addon's Settings shortcut opens this page too.
+2. 在游戏主页启用后即可使用，无需在 Viewpoint 的附加模组中再次启用。 / Enabling it in the game's main-menu mod list activates it directly.
+3. 在 **Delete → 选项 → Viewpoint 等距增强** 调整全部设置。 / Configure all features in **Delete → Options → Viewpoint Isometric Plus**.
 
-独立页面分为常规、模型与视角、阴影、色彩、环境和关于。设置会自动保存；总开关控制等距增强功能，附加模组列表中的关闭操作也会停止增强渲染。
+独立页面分为常规、模型与视角、阴影、色彩、环境和关于。设置会自动保存；总开关控制等距增强功能，已有配置保持不变。
 
-The dedicated page has General, Models and camera, Shadows, Color, Environment and About tabs. Settings save automatically. The master switch controls isometric enhancements; disabling the native addon entry also stops enhanced rendering.
+The dedicated page has General, Models and camera, Shadows, Color, Environment and About tabs. Settings save automatically. The master switch controls isometric enhancements; existing preferences are retained.
 
 ## 功能 / Features
 
@@ -39,15 +38,24 @@ Verified environment: Project Zomboid 42.22.2, Viewpoint 0.1.7 and ZombieBuddy 2
 
 For online play, follow Viewpoint and ZombieBuddy's client installation requirements. The Java addon is client-only and is skipped by dedicated servers. Native action and permission checks remain in control, and no custom network packets are added. Existing local split-screen limits remain. Reconnecting or changing saves clears transient session state while retaining preferences.
 
-附加模组入口控制配套的 ZombieBuddy 渲染组件；Viewpoint 信息页的托管运行开销只涵盖入口本身。保留内部模组 ID `VPIsometricLighting` 和已有 `vpiso.*` 设置键，无需重新配置。封面使用 Hesin 提供的 Viewpoint Isometric Plus 图片。
+保留内部模组 ID `VPIsometricLighting` 和已有 `vpiso.*` 设置键，无需重新配置。封面使用 Hesin 提供的 Viewpoint Isometric Plus 图片。
 
-The native addon entry controls the companion ZombieBuddy renderer. Managed runtime costs in Viewpoint's information page cover the entry itself. The internal mod ID `VPIsometricLighting` and saved `vpiso.*` keys are retained. Cover artwork uses the Viewpoint Isometric Plus image supplied by Hesin.
+The internal mod ID `VPIsometricLighting` and saved `vpiso.*` keys are retained. Cover artwork uses the Viewpoint Isometric Plus image supplied by Hesin.
 
 ## 修改与再发布 / Modification and redistribution
 
 允许所有人修改、二次创作和再发布本模组，无需另行申请许可。授权适用于本模组的原创内容；第三方内容仍遵循各自的许可。详见 [LICENSE](LICENSE) 与 [NOTICE.md](NOTICE.md)。
 
 Everyone may modify, create derivative works from, and redistribute this mod, including publishing modified versions, without requesting further permission. This covers the mod's original contributions; third-party content retains its own terms. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
+
+## 0.2.49
+
+- 优化未开启3D模型时的阴影预载：按实际阴影采集范围加一圈区块优先准备，覆盖屏幕外投影来源；后台排队构建遵循VP已有预载预算，不再随积压扩大。近处即时构建、动态光影和最终质量保持原逻辑。 / Native appearance preloads the actual shadow capture area plus a chunk margin. Queued shadow building follows VP's existing preload budget instead of growing with the backlog; immediate near builds, dynamic lighting and final quality retain their existing behavior.
+- 沿用“阴影预载优化”开关；预算使用VP游戏／提前加载中的每帧构建时间，默认1ms。该值不包含近处即时构建、单次不可中断的采集及GPU工作，不是完整帧时间上限。远处尚未准备的模型数据可能分更多帧完成；不降低阴影质量、范围或刷新频率。 / Uses the existing Shadow preload optimization switch and VP loading-ahead build time, 1ms by default. This is a queued-build target, not a whole-frame cap. Ready geometry and current lighting continue to render; pending distant data may take more frames to finish.
+
+## 0.2.48
+
+- 移除 Viewpoint 附加模组卡片与二次启用要求；游戏主页启用后直接生效，保留独立设置页和已有配置。 / Removes the Viewpoint addon card and second activation step; enabling the game mod activates it directly, retaining the Options page and saved preferences.
 
 ## 0.2.47
 

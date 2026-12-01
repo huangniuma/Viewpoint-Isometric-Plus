@@ -61,6 +61,14 @@ public final class IsometricBridge {
                 && SplitScreen.count((Object[]) GameAccess.field("zombie.characters.IsoPlayer", "players", null)) <= 1;
     }
     public static float shadowPreloadYaw() { return modelsEnabled ? RotationCamera.yawDegrees() : 0f; }
+    /** Native capture is radial, including offscreen casters; model capture uses the viewport. */
+    public static float shadowPreloadRadius() {
+        if (modelsEnabled) return 0f;
+        IsometricEffects effects = IsometricControls.effects();
+        float reach = effects.grass() ? Math.max(effects.distance(), viewpoint.render.Grass.reach()) : effects.distance();
+        if (effects.snow()) reach = Math.max(reach, 96f);
+        return reach + 40f; // captureShadows' 32-tile margin plus one 8-tile chunk ahead.
+    }
     public static boolean frameGenerationAllowed() { return Main.compatible && enabled && !failed && !View.enabled
             && BuildPin.supported() && requestedBlockReason()==null
             && SplitScreen.count((Object[])GameAccess.field("zombie.characters.IsoPlayer","players",null))<=1; }

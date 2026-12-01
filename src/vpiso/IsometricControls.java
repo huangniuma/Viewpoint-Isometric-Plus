@@ -7,7 +7,7 @@ import viewpoint.platform.LiveSettings;
 import viewpoint.platform.ShaderPack;
 import viewpoint.platform.SettingsWindow;
 
-/** All addon controls live in VP's settings; nothing is registered with Overlays. */
+/** Isometric controls live in VP's Options; activation follows the game mod list. */
 public final class IsometricControls {
     public static final String PAGE = "Viewpoint Isometric Plus";
     public static final String PLACE = PAGE + "/General";
@@ -15,7 +15,7 @@ public final class IsometricControls {
     public static final String SHADOWS = PAGE + "/Shadows";
     public static final String COLOR = PAGE + "/Color";
     public static final String ENVIRONMENT = PAGE + "/Environment";
-    private static SettingsWindow.Button prepareButton, resetDirectionButton, openSettingsButton;
+    private static SettingsWindow.Button prepareButton, resetDirectionButton;
     private static LiveSettings.Toggle enabledSetting, models, rotation, water, grass, snow, shadows, lightweightShadows, shadowPreload, style, frameGeneration;
     private static LiveSettings.Number cutawayRange, shadowStrength, softness, distance, styleStrength, exposure, saturation, contrast;
     private static LiveSettings.Choice quality, frameGenerationRate;
@@ -71,7 +71,7 @@ public final class IsometricControls {
             lightweightShadows = toggle("lightweightShadows", "Lightweight dynamic shadows", SHADOWS, false);
             lightweightShadows.describe(IsometricText.localize("Only characters, zombies, animals, vehicles, trees, buildings and placed inventory items cast dynamic shadows. Other surfaces still receive shadows. Works in both model modes; requires dynamic shadows. Saved automatically."));
             shadowPreload = toggle("shadowPreload", "Shadow preload optimization", SHADOWS, true);
-            shadowPreload.describe(IsometricText.localize("Prioritizes Viewpoint's existing preload around the isometric screen edges and spreads distant map arrivals across frames. Nearby chunks and overdue multiplayer chunks keep priority. Works in both model modes; requires dynamic shadows. Saved automatically."));
+            shadowPreload.describe(IsometricText.localize("Prioritizes Viewpoint preload for the native shadow capture area or the 3D viewport. Native shadow background building follows VP Game / Loading ahead / Its building a frame (ms), instead of expanding with the backlog. Nearby immediate builds and overdue multiplayer chunks keep priority. Saved automatically."));
             shadowStrength = number("shadowStrength", "Shadow strength", SHADOWS, 0f, 1f, .05f, .55f);
             softness = number("softness", "Shadow softness", SHADOWS, 0f, 3f, .25f, 1f);
             distance = number("distance", "Shadow distance (tiles)", SHADOWS, 16f, 128f, 8f, 64f);
@@ -92,16 +92,11 @@ public final class IsometricControls {
             SettingsWindow.panel(place, IsometricControls::drawSettings);
             SettingsWindow.panel(CAMERA, () -> ImGui.textWrapped(IsometricText.localize("Camera rotation requires 3D models. Y Walk To, building, dismantling and placement keep the selected camera angle and use the mouse position in that view.")));
             SettingsWindow.panel(SHADOWS, () -> ImGui.textWrapped(IsometricText.localize("Native mode preserves indoor lamps and existing window light. Dynamic shadows replace separate native shadow blobs and known embedded sprite shadows while available.")));
-            openSettingsButton = SettingsWindow.button("Addons/" + ManagedAddon.ID,
-                    IsometricText.localize("Open isometric settings"),
-                    IsometricText.localize("Opens Options > Viewpoint Isometric Plus."));
         }
-        boolean running = ManagedAddon.refresh();
-        if (openSettingsButton.take()) IsometricSettingsPage.open();
         if (resetDirectionButton.take()) {
             RotationDrag.reset();
         }
-        IsometricBridge.setEnabled(enabledSetting.get() && running);
+        IsometricBridge.setEnabled(enabledSetting.get());
         IsometricBridge.setModelsEnabled(models.get());
         RotationCamera.configureYaw(rotation.get(), RotationDrag.yawDegrees());
         effects = new IsometricEffects(shadows.get(), shadowStrength.get(), softness.get(), distance.get(),
@@ -115,7 +110,7 @@ public final class IsometricControls {
                 put("graphics.pack", selected);
                 put("pack." + selected + ".reflections", "off");
                 enabledSetting.set(true);
-                IsometricBridge.setEnabled(running);
+                IsometricBridge.setEnabled(true);
                 SettingsWindow.edited();
                 prepareButton.status(IsometricText.localize("Graphics profile applied."));
             } catch (Throwable error) {

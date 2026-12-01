@@ -76,7 +76,6 @@ public final class OverlayProbe {
             checkSettings(io, settingsButton);
             checkOptionsPage(io, language);
             checkStableModelStatus(language);
-            checkManagedAddon(io, language);
             int overlaysAfter = ((java.util.List<?>) GameAccess.field("viewpoint.platform.Overlays", "all", null)).size();
             if (overlaysAfter != overlaysBefore) throw new AssertionError("Addon registered an unwanted popup");
             // Settings must remain readable after VP replaces its font atlas.
@@ -260,7 +259,7 @@ public final class OverlayProbe {
         if (!GameAccess.field("viewpoint.platform.SettingsPages", "shown", null).equals(IsometricText.localize(IsometricControls.PAGE)))
             throw new AssertionError("Actual Options sidebar click did not open the page");
         optionsFrame(io, -100f, -100f, false);
-        screenshot("research/build078-options-" + language + "-0.png");
+        screenshot(System.getProperty("vpiso.uiOutput", "research/activation129") + "/build129-options-" + language + "-0.png");
         float x = 268f;
         String[] labels = { "General", "Models and camera", "Shadows", "Color", "Environment", "About" };
         for (int index = 0; index < labels.length; index++) {
@@ -272,7 +271,7 @@ public final class OverlayProbe {
             if ((Integer) GameAccess.field("vpiso.IsometricSettingsPage", "selectedTab", null) != index)
                 throw new AssertionError("Native category click failed: " + language + " / " + labels[index] + " x=" + clickX);
             optionsFrame(io, -100f, -100f, false);
-            screenshot("research/build078-options-" + language + "-" + index + ".png");
+            screenshot(System.getProperty("vpiso.uiOutput", "research/activation129") + "/build129-options-" + language + "-" + index + ".png");
             x += textWidth + 18f;
         }
         GameAccess.set("vpiso.IsometricSettingsPage", "selectedTab", null, 0);
@@ -287,58 +286,7 @@ public final class OverlayProbe {
         if ((Boolean) GameAccess.field("viewpoint.platform.SettingsWindow", "shown", null))
             throw new AssertionError("Native close button did not work");
         viewpoint.platform.AddonsView.install(null);
-        System.out.println("Options navigation078 PASS (" + language + "): actual sidebar and six tab clicks, localized title, minimize/restore/close, Options group and a separate managed addon shortcut.");
-    }
-
-    private static void checkManagedAddon(ImGuiIO io, String language) throws Exception {
-        var system = viewpoint.addons.AddonProbe.installFixture(java.nio.file.Path.of("."));
-        String id = vpiso.ManagedAddon.ID;
-        var view = viewpoint.platform.AddonsView.current();
-        ((LiveSettings.Toggle) GameAccess.field("vpiso.IsometricControls", "enabledSetting", null)).set(true);
-        system.frame(); IsometricControls.tick();
-        var card = view.cards().stream().filter(c -> c.id().equals(id)).findFirst().orElseThrow();
-        if (!card.name().equals(IsometricText.localize(IsometricControls.PAGE))
-                || !card.description().equals(IsometricText.localize(vpiso.ManagedAddon.DESCRIPTION)))
-            throw new AssertionError("Managed native card is not localized: " + card);
-        String addons = (String) GameAccess.field("viewpoint.platform.SettingsPages", "ADDONS", null);
-        GameAccess.set("viewpoint.platform.SettingsPages", "shown", null, addons);
-        GameAccess.set("viewpoint.platform.AddonsPage", "opened", null, null);
-        GameAccess.set("viewpoint.platform.AddonsPage", "settingsOf", null, null);
-        for (int i = 0; i < 3; i++) optionsFrame(io, -100f, -100f, false);
-        screenshot("research/build078-addon-" + language + "-inactive.png");
-        view.switchOn(id);
-        for (int i = 0; i < 5; i++) { system.frame(); IsometricControls.tick(); }
-        var consent = view.consent(id);
-        if (consent != null) {
-            view.accept(id, consent.shown());
-            for (int i = 0; i < 5; i++) { system.frame(); IsometricControls.tick(); }
-        }
-        if (!view.cards().stream().anyMatch(c -> c.id().equals(id) && c.active()))
-            throw new AssertionError("Managed addon did not enable");
-        for (int i = 0; i < 3; i++) optionsFrame(io, -100f, -100f, false);
-        screenshot("research/build078-addon-" + language + "-active.png");
-        GameAccess.set("viewpoint.platform.AddonsPage", "opened", null, id);
-        for (int i = 0; i < 3; i++) optionsFrame(io, -100f, -100f, false);
-        screenshot("research/build078-addon-" + language + "-info.png");
-        GameAccess.set("viewpoint.platform.AddonsPage", "opened", null, null);
-        GameAccess.set("viewpoint.platform.AddonsPage", "settingsOf", null, id);
-        for (int i = 0; i < 3; i++) optionsFrame(io, -100f, -100f, false);
-        screenshot("research/build078-addon-" + language + "-settings.png");
-        Object shortcut = GameAccess.field("vpiso.IsometricControls", "openSettingsButton", null);
-        if (!GameAccess.field("viewpoint.platform.SettingsWindow$Button", "place", shortcut).equals("Addons/" + id))
-            throw new AssertionError("Managed settings shortcut not registered");
-        buttonFrame(io, shortcut, -100f, -100f, false);
-        buttonFrame(io, shortcut, 50f, 45f, false);
-        buttonFrame(io, shortcut, 50f, 45f, true);
-        buttonFrame(io, shortcut, 50f, 45f, false);
-        IsometricControls.tick();
-        if (!GameAccess.field("viewpoint.platform.SettingsPages", "shown", null).equals(IsometricText.localize(IsometricControls.PAGE)))
-            throw new AssertionError("Managed settings button did not open Options page");
-        GameAccess.set("viewpoint.platform.AddonsPage", "settingsOf", null, null);
-        view.switchOff(id); system.frame();
-        GameAccess.set("viewpoint.addons.AddonSystem", "current", null, null);
-        viewpoint.platform.AddonsView.install(null);
-        System.out.println("Managed addon UI078 PASS (" + language + "): native inactive/active cards, localized name/description, information, settings drawer and Options shortcut.");
+        System.out.println("Options navigation078 PASS (" + language + "): actual sidebar and six tab clicks, localized title, minimize/restore/close, Options group and standalone activation.");
     }
 
     private static void optionsFrame(ImGuiIO io, float x, float y, boolean down) {

@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** A native Options entry; managed addon/resource cards retain their own lifecycle. */
+/** A native Options entry independent of the addon manager. */
 public final class IsometricSettingsPage {
     private static final String PAGES = "viewpoint.platform.SettingsPages";
     private static final String WIDGETS = "viewpoint.platform.Widgets";
@@ -73,7 +73,6 @@ public final class IsometricSettingsPage {
                 if (selectedTab == 0) {
                     ImGui.textUnformatted(IsometricText.localize(IsometricControls.PAGE));
                     ImGui.spacing();
-                    ImGui.textWrapped(IsometricText.localize(ManagedAddon.status()));
                     ImGui.textWrapped(IsometricText.localize(IsometricBridge.status()));
                     ImGui.textWrapped(IsometricText.localize(IsometricBridge.shadowStatus()));
                     ImGui.textWrapped(IsometricText.localize("Select a supported pack in VP Graphics. If shadows are unavailable, check the reason above or use Enable compatible graphics below."));
@@ -88,7 +87,7 @@ public final class IsometricSettingsPage {
                             new Class<?>[] { String.class, List.class, float.class }, place, controls, inner);
                 } else {
                     ImGui.textUnformatted(IsometricText.localize(IsometricControls.PAGE));
-                    ImGui.textUnformatted(ManagedAddon.VERSION);
+                    ImGui.textUnformatted(Main.VERSION);
                     ImGui.spacing();
                     ImGui.textUnformatted(IsometricText.localize("Authors: Hesin, GPT6"));
                     ImGui.textWrapped(IsometricText.localize("Original isometric view with independent effects and optional Viewpoint 3D models."));

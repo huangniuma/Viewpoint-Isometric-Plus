@@ -1,6 +1,7 @@
 package vpiso;
 
 public final class Main {
+    public static final String VERSION = "0.2.49";
     public static boolean compatible;
     public static void main(String[] args) {
         try {
@@ -17,7 +18,7 @@ public final class Main {
             String hash = java.util.HexFormat.of().formatHex(digest.digest());
             compatible = hash.equals("8d0d5a73227d3ba0724cab076f621435ebaed8ed2c73bfaf7d32a90b0a249e1f");
             System.out.println(compatible
-                ? "[VPISO] Viewpoint Isometric Plus 0.2.47 ready for Viewpoint 0.1.7; activation: Advanced > Addons; settings: Options > Viewpoint Isometric Plus."
+                ? "[VPISO] Viewpoint Isometric Plus 0.2.49 ready for Viewpoint 0.1.7; activation: game mod list; settings: Options > Viewpoint Isometric Plus."
                 : "[VPISO] inactive: unsupported Viewpoint.jar SHA-256 " + hash);
         } catch (Exception error) {
             System.out.println("[VPISO] inactive: " + error);

@@ -1,3 +1,19 @@
+# 0.2.48–0.2.49 更新说明 / Changes
+
+## 中文
+
+- 0.2.48：移除 Viewpoint 附加模组卡片与二次启用要求。游戏主页启用并重启后直接生效，设置仍位于 Delete → 选项 → Viewpoint 等距增强，保留已有配置。
+- 0.2.49：优化未启用3D模型时的阴影预载，提前准备实际投影采集范围及外扩一圈区块，覆盖屏幕外投影来源。后台队列构建沿用VP已有预载预算，默认不再随积压升到9ms，而以1ms为目标分帧完成。
+- 保留近处即时构建、移动预测、联机最长等待处理、阴影质量和范围。该预算不包含所有游戏与GPU工作，不是完整帧时间上限；积压中的远处数据可能分更多帧完成。
+- 已完成离线预算/覆盖检查、155项补丁织入、四包GPU阴影回归及中英文设置检查。尚未测量本轮改动的游戏内FPS或低帧提升。
+
+## English
+
+- 0.2.48 removes the Viewpoint addon card and second activation step. Enable the game mod and restart to use it directly. The dedicated Delete → Options → Viewpoint Isometric Plus page and saved preferences remain.
+- 0.2.49 preloads the actual native shadow capture radius plus a chunk margin, including offscreen casters. Queued building follows VP's existing loading-ahead budget. At defaults the backlog budget targets 1ms instead of expanding to 9ms.
+- Immediate nearby builds, movement prediction, multiplayer maximum-wait handling, shadow quality and range remain. This queued-build target is not a total frame-time cap; pending distant data may take more frames to finish.
+- Offline budget/coverage checks, 155 patch-weaving checks, four-pack GPU shadow regressions and bilingual settings checks passed. In-game FPS and low-frame improvements have not been measured for this update.
+
 # 0.2.45–0.2.47 更新说明 / Changes
 
 ## 中文

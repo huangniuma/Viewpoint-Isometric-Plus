@@ -30,7 +30,7 @@ if ((Test-Path -LiteralPath $buildDirectory) -and
 New-Item -ItemType Directory -Force -Path $buildDirectory | Out-Null
 
 function Reset-GeneratedDirectory([string]$Name) {
-    if ($Name -notin @('classes', 'compile-stubs', 'addon-classes')) { throw "Unexpected generated directory: $Name" }
+    if ($Name -notin @('classes', 'compile-stubs')) { throw "Unexpected generated directory: $Name" }
     $target = [IO.Path]::GetFullPath((Join-Path $buildDirectory $Name))
     $expected = [IO.Path]::GetFullPath((Join-Path $projectDirectory "build/$Name"))
     if ($target -ne $expected -or !(Split-Path -Parent $target).Equals($buildDirectory, [StringComparison]::OrdinalIgnoreCase)) {
@@ -69,7 +69,6 @@ if ((Get-FileHash -LiteralPath $CompilerJar -Algorithm SHA256).Hash -ne $compile
 
 $classDirectory = Reset-GeneratedDirectory 'classes'
 $stubDirectory = Reset-GeneratedDirectory 'compile-stubs'
-$managedDirectory = Reset-GeneratedDirectory 'addon-classes'
 $stubSources = @(Get-ChildItem -LiteralPath (Join-Path $projectDirectory 'compile-stubs') -Filter '*.java' -Recurse | Sort-Object FullName | ForEach-Object FullName)
 & $java -jar $CompilerJar --release 17 -encoding UTF-8 -cp $gameJar -d $stubDirectory @stubSources
 if ($LASTEXITCODE -ne 0) { throw 'Compilation ABI build failed.' }
@@ -82,25 +81,16 @@ $rendererJar = Join-Path $buildDirectory 'VPIsometricLighting.jar'
 & $jar --create --file $rendererJar -C $classDirectory vpiso
 if ($LASTEXITCODE -ne 0) { throw 'Renderer packaging failed.' }
 
-$managedSources = @(Get-ChildItem -LiteralPath (Join-Path $projectDirectory 'addon-src') -Filter '*.java' -Recurse | Sort-Object FullName | ForEach-Object FullName)
-& $java -jar $CompilerJar --release 17 -encoding UTF-8 -cp $ViewpointJar -d $managedDirectory @managedSources
-if ($LASTEXITCODE -ne 0) { throw 'Managed addon compilation failed.' }
-$managedJar = Join-Path $buildDirectory 'ViewpointIsometricPlusAddon.jar'
-& $jar --create --file $managedJar -C $managedDirectory vip
-if ($LASTEXITCODE -ne 0) { throw 'Managed addon packaging failed.' }
-
 [ordered]@{
-    checkpoint = '128'
-    version = '0.2.47'
+    checkpoint = '130'
+    version = '0.2.49'
     stagedOnly = $true
     compiledFor = 'Java 17'
     compilerVersion = $compilerVersion
     compilerSHA256 = $compilerSHA256
     artifactSHA256 = (Get-FileHash -LiteralPath $rendererJar -Algorithm SHA256).Hash
-    managedArtifactSHA256 = (Get-FileHash -LiteralPath $managedJar -Algorithm SHA256).Hash
     viewpointSHA256 = (Get-FileHash -LiteralPath $ViewpointJar -Algorithm SHA256).Hash
     gameSHA256 = (Get-FileHash -LiteralPath $gameJar -Algorithm SHA256).Hash
     zombieBuddySHA256 = (Get-FileHash -LiteralPath $ZombieBuddyJar -Algorithm SHA256).Hash
 } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $buildDirectory 'manifest.json') -Encoding utf8
 Write-Host "Staged $rendererJar"
-Write-Host "Staged $managedJar"

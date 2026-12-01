@@ -1,4 +1,4 @@
 {
   "name": "Viewpoint Isometric Plus",
-  "description": "0.2.47: Fixes duplicate native and PVNV trees in isometric 3D, preserving crown fades, roots and native visibility. Authors: Hesin, GPT6."
+  "description": "0.2.49: Improves native-view shadow preloading with matching caster coverage and the existing VP background build budget. Immediate near builds and shadow quality are retained. Authors: Hesin, GPT6."
 }

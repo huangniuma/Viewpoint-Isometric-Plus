@@ -73,3 +73,12 @@ failed fixtures, negative controls and outputs remain in the original local
 development archive. No live observer or third-party JAR is included here.
 Four installed shader packs passed combined provider links; offline results do
 not establish live visual acceptance, other-driver compatibility or FPS gains.
+
+
+## 0.2.48–0.2.49 developer checks
+
+Standalone129Probe.java covers actual VP discovery with no addon package/card, activation before/after manager startup, old-ID disable isolation and preference retention. NativePreload130Probe.java covers the actual woven native queued-build budget and radial preload priority, snow/grass reach, original lower budgets and excluded modes. Local validation also reused the 3D camera, chunk adoption, exception-restoration and four-pack GPU shadow checks.
+
+Numbered Verify129/130 runners still refer to the complete local research/woven fixtures. They are retained references, not additional portable checks. The portable entry remains tests/Smoke.ps1. OverlayProbe accepts -Dvpiso.uiOutput=<directory> for screenshots so earlier evidence can be retained. Original managed-entry probes such as AddonProbe apply only to historical releases before 0.2.48; their source remains available with Git history.
+
+No live traversal FPS improvement is claimed. The queued-build budget does not cap immediate nearby gathering, single indivisible jobs, completed cook adoption or GPU work. The full local archive retains original sources, failed fixtures, captures and run instructions; none are automatically enabled in player packages.

@@ -5,7 +5,11 @@ import viewpoint.platform.LiveSettings;
 /** Prioritizes the existing VP preloader; never captures another world or stores shadow depth. */
 public final class ShadowPreload {
     private static final ThreadLocal<Camera> CAMERA = new ThreadLocal<>();
-    public record Camera(IsoCameraMath.Fit fit, float x, float y, int width, int height, float yaw) {}
+    public record Camera(IsoCameraMath.Fit fit, float x, float y, int width, int height, float yaw, float radius) {
+        public Camera(IsoCameraMath.Fit fit, float x, float y, int width, int height, float yaw) {
+            this(fit, x, y, width, height, yaw, 0f);
+        }
+    }
 
     /** The same local-client gate is used before map adoption and before existing upkeep. */
     public static boolean loadingAllowed() {
@@ -50,7 +54,7 @@ public final class ShadowPreload {
         if (!Double.isFinite(ex*sy-sx*ey) || Math.abs(ex*sy-sx*ey) < 1e-7) return null;
         float yaw = IsometricBridge.shadowPreloadYaw();
         IsoCameraMath.Fit fit = RotationCamera.rotateFit(IsoCameraMath.fit(x,y,px,py,ex,ey,sx,sy,width,height),x,y,yaw);
-        return new Camera(fit,x,y,width,height,yaw);
+        return new Camera(fit,x,y,width,height,yaw,IsometricBridge.shadowPreloadRadius());
     }
 
     public static void restore(Camera previous) {
@@ -60,8 +64,20 @@ public final class ShadowPreload {
     /** Only ChunkWalk.keep's queue priority changes; normal colour/caster draw lists are untouched. */
     public static boolean visible(float x, float y, float up, boolean original) {
         Camera camera = CAMERA.get();
-        return camera == null ? original : IsoCameraMath.visible(camera.fit, camera.x, camera.y,
+        if (camera == null) return original;
+        if (camera.radius > 0f) return x*x + y*y <= camera.radius*camera.radius;
+        return IsoCameraMath.visible(camera.fit, camera.x, camera.y,
                 camera.width, camera.height, -x, up+1.5f, -y, 20f, camera.yaw);
+    }
+
+    /** Only queued native-shadow work uses the existing preload budget. Immediate near builds stay intact. */
+    public static long buildBudget(long original) {
+        if (!IsometricBridge.nativeShadowCapture() || !loadingAllowed()
+                || (Boolean) GameAccess.field("viewpoint.IsoUpkeep", "broken", null)
+                || !((LiveSettings.Toggle) GameAccess.field("viewpoint.IsoUpkeep", "ON", null)).get()) return original;
+        float milliseconds = ((LiveSettings.Number) GameAccess.field("viewpoint.IsoUpkeep", "BUDGET", null)).get();
+        if (!Float.isFinite(milliseconds) || milliseconds <= 0f) return original;
+        return Math.min(original, (long) (milliseconds * 1_000_000f));
     }
 
     private static double screen(String method, float x, float y, float z) {

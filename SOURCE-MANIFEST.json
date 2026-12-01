@@ -1,31 +1,23 @@
 {
-  "version": "0.2.47",
+  "version": "0.2.49",
   "workshopId": "3842962628",
   "modId": "VPIsometricLighting",
   "files": [
     {
       "path": "Contents/mods/VPIsometricLighting/42/media/java/client/VPIsometricLighting.jar",
-      "sha256": "4f76f42d165f33b4937ef557a770673d9ebeb62eec6269ae8085ea594fba43e8"
+      "sha256": "6f40c83403b67943ba390db7bad1bf420ae3cc9b38ea58146a1aaaab166cf2a5"
     },
     {
       "path": "Contents/mods/VPIsometricLighting/42/media/lua/shared/Translate/CN/Mod.json",
-      "sha256": "554f7ef22b1fe7b37870e79398e2be4a84eae38a07253f9775f48772aabf691b"
+      "sha256": "ec6c6faa5faf86ac3e71a8d5b1edeee5c97406cd97ba2fd7888c1b24bd94b490"
     },
     {
       "path": "Contents/mods/VPIsometricLighting/42/media/lua/shared/Translate/EN/Mod.json",
-      "sha256": "3d7c52f592e6305a4d2c1cd3fde6cbc532d84ec46e5ef3b8f7d48fafd73df4d0"
-    },
-    {
-      "path": "Contents/mods/VPIsometricLighting/42/media/viewpoint/addons/viewpoint-isometric-plus/ViewpointIsometricPlusAddon.jar",
-      "sha256": "7c530357c5c75501dc40af69fdcfc2b731e2b06f592be4a5034a8bbcc7f05833"
-    },
-    {
-      "path": "Contents/mods/VPIsometricLighting/42/media/viewpoint/addons/viewpoint-isometric-plus/addon.properties",
-      "sha256": "4811fb3dea6138f2421aa0c083b89f2f8e93deb11fa637641f470df8931b6650"
+      "sha256": "7c254bc0731a2e1450f46cd38160a42f5e3cd49f24f984befe894669a9a8380d"
     },
     {
       "path": "Contents/mods/VPIsometricLighting/42/mod.info",
-      "sha256": "0c8bd5edda1b96335e9de05b4989cdf465cf017ae8731bed644c5bee669d4fa7"
+      "sha256": "ef3ecafa20e5b9a2c3f4a0d61e9132504492ca3d923c948978fc5b943e26d19b"
     },
     {
       "path": "Contents/mods/VPIsometricLighting/42/poster.png",
@@ -85,11 +77,11 @@
     },
     {
       "path": "src/vpiso/IsometricBridge.java",
-      "sha256": "5c2f6a7f669c3e19f283d93187f9461ea1a1ebda53ab79d00fbe32ce019fb983"
+      "sha256": "188a3aa2318a2762cfa59e1fe6744291a9ccc8d49cd9dbefa632312154622d03"
     },
     {
       "path": "src/vpiso/IsometricControls.java",
-      "sha256": "08b2d67f84f90e110519e6b63fbfb52a809c4791d6a023faf775a5ef5863ab11"
+      "sha256": "57a4f52a5d18607582c974ea355316eab835340f0c9e593de498dd267922ff87"
     },
     {
       "path": "src/vpiso/IsometricEffects.java",
@@ -101,7 +93,7 @@
     },
     {
       "path": "src/vpiso/IsometricSettingsPage.java",
-      "sha256": "cca3633744912a90f64c34639b2d88f3e6d26ab38e4b8f28ee754470bd25e184"
+      "sha256": "d9557af83e64b0dd9a42d3e67c6600c5255ced809a6d42e8cd241f5194d5aeb1"
     },
     {
       "path": "src/vpiso/IsometricShaders.java",
@@ -109,7 +101,7 @@
     },
     {
       "path": "src/vpiso/IsometricText.java",
-      "sha256": "af006b3daf3a87ac70d7d31302c4a2692280c1d4c8563765825349a40b900763"
+      "sha256": "f5fd7de0c4bcab482f703085e017153efd7c8fe4d47aadc07010787f45489b42"
     },
     {
       "path": "src/vpiso/IsometricVisibility.java",
@@ -121,11 +113,7 @@
     },
     {
       "path": "src/vpiso/Main.java",
-      "sha256": "2bd6c418d379dd9c67d3af945aa97cfb75181381bc657765f57f561b96adc7a2"
-    },
-    {
-      "path": "src/vpiso/ManagedAddon.java",
-      "sha256": "4ffea199c6d60756cd80d1cbfb897cbe27351b009469184d3421b875d3e6fd5a"
+      "sha256": "b1e2ca5f63e303f5af06a0e320054585abac83a6aa2e291b35b217e35f143102"
     },
     {
       "path": "src/vpiso/ModelSolarGeometry.java",
@@ -318,14 +306,6 @@
     {
       "path": "src/vpiso/NearVegetationCompat.java",
       "sha256": "562f45c03aac49c0071b804112f4171fb19035f8c1f7150217961ac6273c6689"
-    },
-    {
-      "path": "src/vpiso/Patch_AddonDescription.java",
-      "sha256": "a8567b9e54a86e5efdce07105c0ca4a07aa9afdf3b529e0735de721d4edaa26b"
-    },
-    {
-      "path": "src/vpiso/Patch_AddonName.java",
-      "sha256": "516ccedd7ed0dfb33524d637e60adabfe9dc359ba4c4c18446e1e81ab8a3550c"
     },
     {
       "path": "src/vpiso/Patch_CameraUniform.java",
@@ -884,6 +864,10 @@
       "sha256": "02dcdbdbc93ff1aefc38eccb3b36308541c226835cb5ae1a767311d033911554"
     },
     {
+      "path": "src/vpiso/Patch_ShadowPreloadBudget.java",
+      "sha256": "dd09de252d3917ab827a488f11affe9342cc7d29f54674c4d3177845207f4e58"
+    },
+    {
       "path": "src/vpiso/Patch_ShadowPreloadLoads.java",
       "sha256": "fe6f0ce4c68c78fbec9ed6966840b80fb81924301f1c672440a9b904dd7b9520"
     },
@@ -1013,7 +997,7 @@
     },
     {
       "path": "src/vpiso/ShadowPreload.java",
-      "sha256": "1ca00b5109d67e26faa3f97a30abd0403d12382966cda42cd4ca0585b7b7e8a7"
+      "sha256": "098cd31ef021e14f8e845753206ef5e01f76ed78795925522f930ad732952338"
     },
     {
       "path": "src/vpiso/TreeModelScope.java",

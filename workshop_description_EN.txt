@@ -4,9 +4,17 @@ Bring Viewpoint lighting and environmental effects to Project Zomboid’s origin
 
 Keep the familiar controls and screen layout while enjoying dynamic shadows, color grading, water, grass, accumulated snow and tracks. Optional 3D models and camera rotation provide additional ways to view the world.
 
+[h2]0.2.49 Update[/h2]
+[list]
+[*]Enable the mod in the game's main-menu mod list and restart to use it directly. A second activation in Viewpoint Addons is no longer required.
+[*]Improve shadow preloading with 3D models disabled: prepare offscreen casters and spread queued background building across frames, retaining immediate nearby builds, shadow quality and range.
+[/list]
+Existing settings are retained. Smoothness depends on the scene, hardware and other mods. Offline checks passed; an in-game FPS comparison of this update is still pending.
+
 [h2]Features[/h2]
 [list]
 [*]Dynamic shadows: Sun, moon, indoor lights, flashlights and vehicle headlights, with shadows cast between objects.
+[*]Shadow preload optimization: Supports original appearance and 3D models. Configure it in Options → Viewpoint Isometric Plus → Shadows. In original appearance, background building follows VP's per-frame preload budget instead of growing with the backlog.
 [*]Lightweight dynamic shadows: Limits casters to characters, zombies, animals, vehicles, trees, buildings and inventory items placed on the ground using “Place.” Other objects can still receive shadows.
 [*]Color grading: Use Viewpoint’s visual style in the original view, with adjustable strength, exposure, saturation and contrast.
 [*]Environmental effects: Independently enable Viewpoint water, grass, snow and tracks without enabling 3D models. Snow supports depth, footprints and partial burial of objects.
@@ -23,11 +31,10 @@ Install and enable:
 [*]Viewpoint Isometric Plus
 [/list]
 
-Restart the game completely after enabling the mod.
+Enable it in the game's main-menu mod list and restart the game completely. It activates directly; no Viewpoint addon activation is required.
 
 Press Delete to open the Viewpoint menu:
 [list]
-[*]Advanced → Addons: Enable or disable Viewpoint Isometric Plus and view its information.
 [*]Options → Viewpoint Isometric Plus: Configure models, camera controls, shadows, color and environmental effects.
 [/list]
 
