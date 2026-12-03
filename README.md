@@ -1,6 +1,6 @@
 # Viewpoint Isometric Plus / Viewpoint 等距增强
 
-Version / 版本：0.2.49
+Version / 版本：0.2.51
 
 Authors / 作者：Hesin, GPT6  
 AI-assisted writing / AI 辅助撰稿：ChatGPT
@@ -47,6 +47,18 @@ The internal mod ID `VPIsometricLighting` and saved `vpiso.*` keys are retained.
 允许所有人修改、二次创作和再发布本模组，无需另行申请许可。授权适用于本模组的原创内容；第三方内容仍遵循各自的许可。详见 [LICENSE](LICENSE) 与 [NOTICE.md](NOTICE.md)。
 
 Everyone may modify, create derivative works from, and redistribute this mod, including publishing modified versions, without requesting further permission. This covers the mod's original contributions; third-party content retains its own terms. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
+
+## 0.2.51
+
+- 优化太阳／月亮阴影提交：按每层真实光源投影保守排除完全落在阴影贴图外的普通网格，保留屏幕外可能投影进来的物体、角色、车辆及树木。 / Conservatively rejects ordinary mesh submissions entirely outside each actual sun/moon shadow projection, retaining offscreen casters, actors, vehicles and trees.
+- 复用已有网格范围和CPU投影数据，无额外GPU状态读取。原版外观与3D模型均适用；阴影分辨率、范围、柔和度和更新频率不变。 / Reuses existing bounds and CPU projection data without extra GPU state queries. Applies to native appearance and 3D models, retaining shadow resolution, range, softness and update frequency.
+- 当前VPISO独立实现参考PZO的减少无效投影工作思路，不依赖PZO。离线相同输入的阴影深度逐值一致；实际帧率收益需游戏实测。 / Independently applies the PZO principle of avoiding irrelevant shadow work without requiring PZO. Offline matched-input shadow depth is identical; in-game performance gains remain to be measured.
+
+## 0.2.50
+
+- 修正3D模型模式下，角色、建筑及家具在隐藏渐隐时缺少对应深度和运动数据的问题；补全抗锯齿、升采样及插帧使用的隐藏表面信息。 / Supplies missing temporal depth and motion for fading actors, buildings and furniture in 3D model mode, including antialiasing, upscaling and frame generation inputs.
+- 保留平滑渐隐、原版视野判定和隐藏时序、墙体透视、鼠标交互及物理阴影。仅在存在渐隐或模型交接时补充输入，同一绘制帧内复用；画面颜色及原物理深度不被替换。 / Retains smooth fades, native visibility timing, wall cutaways, picking and physical shadows. Additional inputs run only during fades or model replacement and are reused within each rendered frame; colour and physical depth remain intact.
+- 更新后请完全重启游戏。离线GPU验证不能代替全部存档场景的实测。 / Restart the game after updating. Offline GPU checks do not replace validation in every saved-game scene.
 
 ## 0.2.49
 

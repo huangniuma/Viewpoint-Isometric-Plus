@@ -82,8 +82,8 @@ $rendererJar = Join-Path $buildDirectory 'VPIsometricLighting.jar'
 if ($LASTEXITCODE -ne 0) { throw 'Renderer packaging failed.' }
 
 [ordered]@{
-    checkpoint = '130'
-    version = '0.2.49'
+    checkpoint = '132'
+    version = '0.2.51'
     stagedOnly = $true
     compiledFor = 'Java 17'
     compilerVersion = $compilerVersion

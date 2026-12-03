@@ -4,12 +4,13 @@ Bring Viewpoint lighting and environmental effects to Project Zomboid’s origin
 
 Keep the familiar controls and screen layout while enjoying dynamic shadows, color grading, water, grass, accumulated snow and tracks. Optional 3D models and camera rotation provide additional ways to view the world.
 
-[h2]0.2.49 Update[/h2]
+[h2]0.2.51 Update (includes the 0.2.50 fix)[/h2]
 [list]
-[*]Enable the mod in the game's main-menu mod list and restart to use it directly. A second activation in Viewpoint Addons is no longer required.
-[*]Improve shadow preloading with 3D models disabled: prepare offscreen casters and spread queued background building across frames, retaining immediate nearby builds, shadow quality and range.
+[*]Supply missing depth and motion data for fading actors, buildings and furniture in 3D model mode, correcting incomplete antialiasing, upscaling and frame generation inputs while retaining smooth fades and native visibility rules.
+[*]Optimize sun/moon shadows by rejecting ordinary meshes entirely outside each actual light projection. Retain effective offscreen casters, actors, vehicles and trees.
+[*]Shadow optimization supports original appearance and 3D models, retaining shadow resolution, range, softness and update frequency. PZO is not required.
 [/list]
-Existing settings are retained. Smoothness depends on the scene, hardware and other mods. Offline checks passed; an in-game FPS comparison of this update is still pending.
+Existing settings are retained. Restart the game completely after updating. Offline GPU and related regression checks passed with four shader packs; in-game FPS gains and visual behavior across all saved-game scenes still require testing.
 
 [h2]Features[/h2]
 [list]

@@ -8,7 +8,7 @@ import org.joml.Matrix4f;
 import viewpoint.render.ChunkMeshData;
 import viewpoint.render.SceneData;
 
-/** Viewport rejection of ordinary receiver triangles only; never shadow casters. */
+/** Conservative ordinary-triangle bounds; each caller owns its receiver or solar-projection scope. */
 public final class NativeReceiverCull {
     private record Bounds(float lx,float ly,float lz,float hx,float hy,float hz) {}
     private static final Map<ChunkMeshData,Bounds> BOUNDS=Collections.synchronizedMap(new WeakHashMap<>());
@@ -44,13 +44,23 @@ public final class NativeReceiverCull {
     }
 
     public NativeReceiverCull enter(SceneData value,Matrix4f projection,int width,int height) {
+        projection.get(matrix);
+        return enter(value,width,height);
+    }
+
+    /** The solar shader's retained CPU uniform; no GL state query or matrix allocation. */
+    public NativeReceiverCull enterShadow(SceneData value,float[] projection,int width,int height) {
+        System.arraycopy(projection,0,matrix,0,16);
+        return enter(value,width,height);
+    }
+
+    private NativeReceiverCull enter(SceneData value,int width,int height) {
         NativeReceiverCull previous=active;
         scene=value;
         if(excluded.length<value.meshCount)excluded=new boolean[value.meshCount];
         java.util.Arrays.fill(excluded,0,value.meshCount,false);
-        // Native receiver projection is affine. Unknown terrain displacement
+        // Native receiver and solar projections are affine. Unknown terrain displacement
         // and non-affine projections keep all geometry rather than guess bounds.
-        projection.get(matrix);
         boolean affine=matrix[3]==0 && matrix[7]==0 && matrix[11]==0 && matrix[15]==1;
         for(float f:matrix)if(!Float.isFinite(f))affine=false;
         if(value.relief==null && affine && width>0 && height>0) {

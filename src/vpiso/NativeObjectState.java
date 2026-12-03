@@ -426,6 +426,20 @@ public final class NativeObjectState {
 
     public static void resetPick() { pickGeneration++; latest = null; NativeObjectClick.reset(); }
 
+    /** A transparent visibility transition still needs its surface in temporal inputs. */
+    public static boolean temporalFade(SceneData scene) {
+        NativeObjectState state=RENDER.get();
+        if(state==null || !state.ready || state.frame.scene!=scene)return false;
+        for(Sample sample:state.sources.values())if(sample.alpha>0f && sample.alpha<1f)return true;
+        for(int crown:state.crowns.values())if((crown>>>16&255)>0 && (crown>>>16&255)<255)return true;
+        for(int i=0;i<scene.meshCount;i++)if(scene.meshFade[i*2]>0f && scene.meshFade[i*2]<1f
+                && scene.meshFade[i*2+1]>1f)return true;
+        float[] values=(float[])GameAccess.field("viewpoint.render.ModelDraws","values",scene.models);
+        for(int i=0;i<scene.models.count();i++)if(values[i*68+56]>0f && values[i*68+56]<1f
+                && values[i*68+57]>1f)return true;
+        return false;
+    }
+
     /** Include fading solid models in VP's existing transparent pass, using its normal visibility test. */
     public static boolean fadingModel(Object pass,ModelDraws draws,int index) {
         NativeObjectState state=RENDER.get();

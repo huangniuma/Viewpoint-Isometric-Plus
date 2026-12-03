@@ -82,3 +82,19 @@ Standalone129Probe.java covers actual VP discovery with no addon package/card, a
 Numbered Verify129/130 runners still refer to the complete local research/woven fixtures. They are retained references, not additional portable checks. The portable entry remains tests/Smoke.ps1. OverlayProbe accepts -Dvpiso.uiOutput=<directory> for screenshots so earlier evidence can be retained. Original managed-entry probes such as AddonProbe apply only to historical releases before 0.2.48; their source remains available with Git history.
 
 No live traversal FPS improvement is claimed. The queued-build budget does not cap immediate nearby gathering, single indivisible jobs, completed cook adoption or GPU work. The full local archive retains original sources, failed fixtures, captures and run instructions; none are automatically enabled in player packages.
+
+
+## 0.2.50–0.2.51 developer checks
+
+Visibility131Probe.java exercises actual prepared skinned geometry, source-table
+mesh fading, TAA and vendor-input consumers, zero/opaque endpoints and foreground
+occlusion. Shadow132Probe.java compares actual solar depth maps with ordinary
+caster bounds enabled/removed, and records generated primitive counts only in
+the test process. Four selected shader packs passed. Shadow depth is identical;
+the controlled submission reduction is not an in-game FPS measurement.
+
+These probes depend on the full local development archive's current woven
+fixtures and NativeSurfaceReceiver/NativeGround helpers. Their launch scripts,
+captured evidence, dependency bytecode, failed cases and original source snapshots
+remain in the local archive and are not redistributed as runtime content.
+Portable verification remains tests/Smoke.ps1. No diagnostics run in the game.

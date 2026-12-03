@@ -1,4 +1,4 @@
 {
   "name": "Viewpoint Isometric Plus",
-  "description": "0.2.49: Improves native-view shadow preloading with matching caster coverage and the existing VP background build budget. Immediate near builds and shadow quality are retained. Authors: Hesin, GPT6."
+  "description": "0.2.51: Avoids ordinary mesh submissions outside each actual sun/moon shadow projection, retaining offscreen casters, actors and vegetation. Preserves shadow quality and update timing. Authors: Hesin, GPT6."
 }

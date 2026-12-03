@@ -1,3 +1,19 @@
+# 0.2.50–0.2.51 更新说明 / Changes
+
+## 中文
+
+- **0.2.50：隐藏渐隐修正。** 补全 3D 模型下角色、建筑和家具渐隐时的深度与运动数据，让抗锯齿、升采样和插帧获得正确的隐藏表面输入。保留平滑过渡、原版视野判定、墙体透视、点击及物理阴影。
+- **0.2.51：阴影提交优化。** 按太阳／月亮每层实际投影范围，减少完全落在阴影贴图之外的普通网格提交；保留屏幕外有效投影、角色、车辆和树木。原版外观与 3D 模型均适用，不需要 PZO。
+- 阴影分辨率、距离、柔和度及刷新频率保持原有设置。已有配置继续保留，更新后请完全重启游戏。
+- 验证：四套光影包的真实 GPU 阴影深度逐值一致，显隐输入、缓存生命周期及相关交互回归通过。未测量实景 FPS 提升，不保证已经覆盖所有存档场景。
+
+## English
+
+- **0.2.50: Visibility fade repair.** Supply missing depth and motion for fading actors, buildings and furniture in 3D mode so antialiasing, upscaling and frame generation receive the correct fading-surface inputs. Retain smooth transitions, native visibility, wall cutaways, picking and physical shadows.
+- **0.2.51: Shadow submission optimization.** Reject ordinary meshes entirely outside each actual sun/moon shadow projection. Retain effective offscreen casters, actors, vehicles and trees. Supports original appearance and 3D models; PZO is not required.
+- Retain existing shadow resolution, range, softness, update frequency and preferences. Restart the game completely after updating.
+- Validation: matched-input shadow depth is identical across four shader packs; visibility inputs, cache lifetimes and related interaction regressions passed. In-game FPS gains have not been measured, and not every saved-game scene has been validated.
+
 # 0.2.48–0.2.49 更新说明 / Changes
 
 ## 中文

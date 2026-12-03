@@ -1,23 +1,23 @@
 {
-  "version": "0.2.49",
+  "version": "0.2.51",
   "workshopId": "3842962628",
   "modId": "VPIsometricLighting",
   "files": [
     {
       "path": "Contents/mods/VPIsometricLighting/42/media/java/client/VPIsometricLighting.jar",
-      "sha256": "6f40c83403b67943ba390db7bad1bf420ae3cc9b38ea58146a1aaaab166cf2a5"
+      "sha256": "3f763376c14db530cfd965486f698f6d5032f738a691ca71837e4e932d7a051a"
     },
     {
       "path": "Contents/mods/VPIsometricLighting/42/media/lua/shared/Translate/CN/Mod.json",
-      "sha256": "ec6c6faa5faf86ac3e71a8d5b1edeee5c97406cd97ba2fd7888c1b24bd94b490"
+      "sha256": "4d5ae49b39de0ecb96248bc31e7c9d973fff11fe3927ac583477632ac28a1d37"
     },
     {
       "path": "Contents/mods/VPIsometricLighting/42/media/lua/shared/Translate/EN/Mod.json",
-      "sha256": "7c254bc0731a2e1450f46cd38160a42f5e3cd49f24f984befe894669a9a8380d"
+      "sha256": "b74ee7b2695f6b8034cd39817c9d22bb243c8a8fd165e800fb62a14095edf3ba"
     },
     {
       "path": "Contents/mods/VPIsometricLighting/42/mod.info",
-      "sha256": "ef3ecafa20e5b9a2c3f4a0d61e9132504492ca3d923c948978fc5b943e26d19b"
+      "sha256": "debf6e5d554c92069d8e6533b9938a96b70199ba228b9dbec351c440ccd72f32"
     },
     {
       "path": "Contents/mods/VPIsometricLighting/42/poster.png",
@@ -113,7 +113,7 @@
     },
     {
       "path": "src/vpiso/Main.java",
-      "sha256": "b1e2ca5f63e303f5af06a0e320054585abac83a6aa2e291b35b217e35f143102"
+      "sha256": "a640f09af2ecba25fe0a2444899d7b4264ab3f888b30a4c79d4e086d4a1acb43"
     },
     {
       "path": "src/vpiso/ModelSolarGeometry.java",
@@ -173,7 +173,7 @@
     },
     {
       "path": "src/vpiso/NativeObjectState.java",
-      "sha256": "4d5f5cbf541b9b4129853efe7e96b0608f25aef85073c1f3602239573900283e"
+      "sha256": "b268090d766c251e484890de894181648b1c03a72d663b92bc9e5116a71476d4"
     },
     {
       "path": "src/vpiso/NativeOverlay.java",
@@ -201,7 +201,7 @@
     },
     {
       "path": "src/vpiso/NativeReceiverCull.java",
-      "sha256": "5dfc76085e63afef155f9f2e252ad6d29961caf20183e0b8a8b17f68727e010f"
+      "sha256": "ee190d60bb296f34af684388d6171544f812910e7559efc7e6b85cdce9a656a3"
     },
     {
       "path": "src/vpiso/NativeRelightMask.java",
@@ -449,7 +449,7 @@
     },
     {
       "path": "src/vpiso/Patch_ModelShadowPlans.java",
-      "sha256": "662a33e8687ae0ced1be81cb0dcc9899b66da99f2f72dfff93f1fef8887f9164"
+      "sha256": "3a401bcedab90a48b714ae86fcdf1e9b5e47da0fe256229ea102ad7f823dfd5e"
     },
     {
       "path": "src/vpiso/Patch_ModelShadows.java",
@@ -932,6 +932,14 @@
       "sha256": "f4cdf8254716253d5a507e4bbe35d03454dca48b14e0424ddeaffb4b4c80ea5f"
     },
     {
+      "path": "src/vpiso/Patch_VisibilityTemporal.java",
+      "sha256": "9e0842059b97e0d0ae3f8aeefb21e2d1b076f0eaa83e613b791c5b7a32fe696c"
+    },
+    {
+      "path": "src/vpiso/Patch_VisibilityVendor.java",
+      "sha256": "073e8d328ae9c6f5dc1ba28fe4cd29cbfaa866bbc6d3d1049e1340edc29349e2"
+    },
+    {
       "path": "src/vpiso/Patch_Weather.java",
       "sha256": "2bbc8a4925894d7b508fecde04ad4225478b4d2afac6781c81ee51699210e812"
     },
@@ -996,6 +1004,10 @@
       "sha256": "d505590438d62468b63cd0004eb7cf44208ee431e22bf1936c8627b4f1814589"
     },
     {
+      "path": "src/vpiso/ShadowCasterCull.java",
+      "sha256": "6462b564edf81218d02a480e56ecf964bb5f0bdf9df1d770b344a714afc972d4"
+    },
+    {
       "path": "src/vpiso/ShadowPreload.java",
       "sha256": "098cd31ef021e14f8e845753206ef5e01f76ed78795925522f930ad732952338"
     },
@@ -1006,6 +1018,10 @@
     {
       "path": "src/vpiso/TrueWeatherCompat.java",
       "sha256": "5fd09fe69fa2ab2d681582102a237ea5a93843f2cef94c387dab61e861bcd5d0"
+    },
+    {
+      "path": "src/vpiso/VisibilityTemporal.java",
+      "sha256": "f8910889d0d4be4b5fb83abccb4c47f572d0cfa4b26753851e15b716586d95de"
     }
   ]
 }

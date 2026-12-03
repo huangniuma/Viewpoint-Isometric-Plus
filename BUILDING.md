@@ -31,3 +31,8 @@ The renderer JAR packages only `vpiso/`. Since 0.2.48 there is no managed Viewpo
 The CPU smoke check does not initialize the private Viewpoint retirement adapter or exercise its fence, allocation-pressure or GL behavior. Those paths were checked with separate local weaving and GPU regressions; they remain outside this portable smoke suite.
 
 The other files in `tests/` preserve historical investigations and regressions. Many expect local `research/` captures, previous checkpoint JARs, prebuilt/woven fixtures, optional integrations, native libraries or a GPU. Those local dependencies are omitted from this export and the historical scripts still record their original paths. They are source references, not a portable complete test suite. The original development directory retains the full tools and evidence. Full rendering, driver and game-session verification remains a separate check.
+
+
+The 0.2.50 visibility input adapter and 0.2.51 solar caster culler are included in
+the class-linkage smoke check. Their GPU behavior requires the separate local
+render regressions; CPU smoke does not validate rendered fades or frame-rate gains.
