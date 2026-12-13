@@ -1,5 +1,5 @@
 {
-  "version": "0.3.0",
+  "version": "0.3.1",
   "workshopId": "3842962628",
   "modId": "VPIsometricLighting",
   "modIds": [
@@ -9,7 +9,7 @@
   "files": [
     {
       "path": "Contents/mods/VPIsometric3D/42/media/java/client/VPIsometric3D.jar",
-      "sha256": "ec07037555e02c98ea092bbf0b62e969649e5bdfdea954320a628497324fa948"
+      "sha256": "4cbacda221b4da2e140ab1a52f740e93b61367250a27b62b0372a8b1458f6f54"
     },
     {
       "path": "Contents/mods/VPIsometric3D/42/media/lua/shared/Translate/CN/Mod.json",
@@ -21,7 +21,7 @@
     },
     {
       "path": "Contents/mods/VPIsometric3D/42/mod.info",
-      "sha256": "df52c6595dfeeae36a10c4b5c80b953c524ed686472910f0b43a1d604206f7b9"
+      "sha256": "5655f6333ab8e945a1446f7d5e49963a7c47cf5f428917f05e6071302192de8e"
     },
     {
       "path": "Contents/mods/VPIsometric3D/42/poster.png",
@@ -29,7 +29,7 @@
     },
     {
       "path": "Contents/mods/VPIsometricLighting/42/media/java/client/VPIsometricLighting.jar",
-      "sha256": "a75c128d416c6d11475fa81c53117e27c35ae9435a7e0d253476fc9ff85d1884"
+      "sha256": "dcde747d35a2579b5f748d3d7feb4abbf4e48915a4def17a62c9dec52f68ca78"
     },
     {
       "path": "Contents/mods/VPIsometricLighting/42/media/lua/shared/Translate/CN/Mod.json",
@@ -41,7 +41,7 @@
     },
     {
       "path": "Contents/mods/VPIsometricLighting/42/mod.info",
-      "sha256": "9a368aae5273df829ab80af8322cf2ecd19fa6d6988b273a0a3ee4f03438a03a"
+      "sha256": "f7e69af4e07c9df4d2b50c982756e7bb104be8b3c0c5f6792d9e47bba1e79724"
     },
     {
       "path": "Contents/mods/VPIsometricLighting/42/poster.png",
@@ -137,7 +137,7 @@
     },
     {
       "path": "src/vpiso/Main.java",
-      "sha256": "ba326b1301da08ba929314b3268ca1dd8e4dbff37038b49d3a42aab18faa43b9"
+      "sha256": "6a8056503abec2cf63687cdce9f780c667071b9426318de78cd81befd0690ea4"
     },
     {
       "path": "src/vpiso/ModelSolarGeometry.java",
@@ -193,7 +193,7 @@
     },
     {
       "path": "src/vpiso/NativeObjectShaders.java",
-      "sha256": "1981891ee15291718a3bb786f2cade3258536d799d5982a7553f87a08ffd11c2"
+      "sha256": "74d208258f26156cd2c709a4b6fef40cd807250f739940f6074df45b4dc31186"
     },
     {
       "path": "src/vpiso/NativeObjectState.java",

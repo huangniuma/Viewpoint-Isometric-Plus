@@ -4,22 +4,6 @@ Bring Viewpoint lighting and environmental effects to Project Zomboid’s origin
 
 Keep the familiar controls and screen layout while enjoying dynamic shadows, color grading, water, grass, accumulated snow and tracks. Optional 3D models and camera rotation provide additional ways to view the world.
 
-[h2]0.3.0 update[/h2]
-One subscription now includes two entries in the mod list. Both require Viewpoint 0.1.7 and ZombieBuddy 2.3.4 or later. Fully restart the game after changing the mod list.
-[list]
-[*][b]Viewpoint Isometric Plus only[/b] keeps the original appearance and adds dynamic shadows, color grading, water, grass, snow and tracks.
-[*][b]Viewpoint Isometric 3D only[/b] enables models and optional rotation with basic lighting, weather, model snow and original water.
-[*][b]Both entries[/b] let you combine models and effects. Press Delete, open Options → Viewpoint Isometric Plus and turn on Enable 3D models. A fresh profile starts with the original appearance.
-[/list]
-[b]Upgrading from an earlier version?[/b] The existing mod ID keeps the lighting features. To keep using models, also check Viewpoint Isometric 3D in the mod list. Your saved settings are retained. Update both entries together and avoid mixing copies from different sources.
-
-[h2]Rendering changes[/h2]
-[list]
-[*]Original-view shadows read sprite atlases asynchronously and process sprites that arrive later on the same page. This fixes stray shadows on some furniture orientations.
-[*]Corrected small camera shifts during 3D movement and reduced repeated visibility and wall checks. Offline single-player skips empty tiles proven to be above a loaded chunk's highest level.
-[*]Fixed a cause of flickering zombies in isometric 3D by keeping character appearances available between frames. Some models may still appear late when a crowd first loads. Dense city blocks remain demanding.
-[/list]
-
 [h2]Features[/h2]
 [list]
 [*]Dynamic shadows: Sun, moon, indoor lights, flashlights and vehicle headlights, with shadows cast between objects.
@@ -29,19 +13,18 @@ One subscription now includes two entries in the mod list. Both require Viewpoin
 [*]Environmental effects: Independently enable Viewpoint water, grass, snow and tracks without enabling 3D models. Snow supports depth, footprints and partial burial of objects.
 [*]Optional 3D models: Integrates native roof hiding, wall cutaways, visibility shading and fading, with interaction support for doors, containers and wall switches.
 [*]Camera rotation: With models and rotation enabled, hold the middle mouse button and move the mouse to rotate.
-[*]Independent settings: Toggle individual effects and retain your existing preferences.
+[*]Independent settings: Press Delete and open Options → Viewpoint Isometric Plus to adjust individual effects. Your preferences are saved.
 [/list]
 
 Snow and tracks require existing snow in the world and a shader pack with its Snow setting above Off.
 
 [h2]Compatibility[/h2]
-Adapted for Project Zomboid 42.22.2 and Viewpoint 0.1.7.
+Designed for Project Zomboid 42.22.2. Requires Viewpoint 0.1.7 and ZombieBuddy 2.3.4 or later.
 Includes compatibility work for Default / Modern, Vivid, Somber, Library, True Weathers, PZO and Project Reflections. Available effects depend on your selected shader and model resource packs.
 
 For better shadows in the original isometric view, install additional compatible Viewpoint model packs. More complete and accurate object models help shadows follow object shapes more closely, even with this mod’s 3D model display turned off.
 
 Rendering runs on the client. For multiplayer, follow the installation requirements provided by Viewpoint and ZombieBuddy.
-
 
 [h2]GitHub, Modification and Redistribution[/h2]
 Source repository: [url=https://github.com/huangniuma/Viewpoint-Isometric-Plus]https://github.com/huangniuma/Viewpoint-Isometric-Plus[/url]

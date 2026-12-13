@@ -1,7 +1,7 @@
 package vpiso;
 
 public final class Main {
-    public static final String VERSION = "0.3.0";
+    public static final String VERSION = "0.3.1";
     public static volatile boolean compatible;
     private static volatile int modules;
     private static boolean started, fixed;

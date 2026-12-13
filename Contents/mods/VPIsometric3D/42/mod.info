@@ -1,7 +1,7 @@
 name=Viewpoint Isometric 3D
 id=VPIsometric3D
 author=Hesin, GPT6
-modversion=0.3.0
+modversion=0.3.1
 description=Standalone 3D models and camera rotation with Viewpoint lighting, weather and snow. For extra effects enable Viewpoint Isometric Plus too, then turn on 3D models in Options.
 poster=poster.png
 versionMin=42.22

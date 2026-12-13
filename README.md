@@ -1,12 +1,12 @@
 # Viewpoint Isometric Plus / Viewpoint 等距增强
 
-Version / 版本：0.3.0
+Version / 版本：0.3.1
 
 Authors / 作者：Hesin, GPT6
 
 AI-assisted writing / AI 辅助撰稿：ChatGPT
 
-[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842962628) · [0.3.0 ZIP](https://github.com/huangniuma/Viewpoint-Isometric-Plus/releases/tag/v0.3.0) · [Build instructions / 构建说明](BUILDING.md)
+[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842962628) · [0.3.1 ZIP](https://github.com/huangniuma/Viewpoint-Isometric-Plus/releases/tag/v0.3.1) · [Build instructions / 构建说明](BUILDING.md)
 
 在《僵尸毁灭工程》原版等距视角中使用 Viewpoint 的阴影、色彩、水面、草地以及积雪与足迹，并可选择开启 3D 模型与视角旋转。各项效果可独立设置，保留已有配置。
 
@@ -52,6 +52,12 @@ The internal mod ID `VPIsometricLighting` and saved `vpiso.*` keys are retained.
 允许所有人修改、二次创作和再发布本模组，无需另行申请许可。授权适用于本模组的原创内容；第三方内容仍遵循各自的许可。详见 [LICENSE](LICENSE) 与 [NOTICE.md](NOTICE.md)。
 
 Everyone may modify, create derivative works from, and redistribute this mod, including publishing modified versions, without requesting further permission. This covers the mod's original contributions; third-party content retains its own terms. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
+
+## 0.3.1
+
+修复与鸣朝角色包 0.7.52 同时启用时，模型和玻璃着色器编译失败、Viewpoint 无法启动的问题。保留角色发光与眼部流光效果。两个等距组件请一起更新，完全退出游戏后重新启动。
+
+Fixed a model and glass shader conflict with WutheringLily 0.7.52 that prevented Viewpoint from starting. Character glow and animated eye effects are preserved. Update both isometric modules together and restart the game completely.
 
 ## 0.3.0
 

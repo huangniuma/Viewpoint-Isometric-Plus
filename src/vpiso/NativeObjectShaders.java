@@ -53,7 +53,6 @@ public final class NativeObjectShaders {
         }
         void vpIsoGeometryFade() {
           // Actors keep native alpha in vFade for physical shadows, but colour uses it once via the source table.
-          if (vpIsoObjectsOn == 0) { fadeDither(); return; }
           if (fract(vpIsoObjectInfo.z) >= 0.125) return;
           if (vpIsoGeometryOpacity() <= 0.0) discard;
           // Partial native surfaces keep one current representation so coverage
@@ -111,10 +110,20 @@ public final class NativeObjectShaders {
         if (Set.of("gbuffer.frag", "forward.frag", "model_gbuffer.frag", "model_glass.frag").contains(path)) {
             source = source.replace("#version 330", "#version 430");
             boolean opaque=path.equals("gbuffer.frag") || path.equals("model_gbuffer.frag");
-            // vFade belongs to VP's complementary old/new geometry coverage.
-            // Only the native object's separate alpha is a transparent surface.
-            source = once(source, "fadeDither();", "bool vpIsoDeferredFade = vpIsoPickStable();\n"
-                    + "  if (!vpIsoDeferredFade) { vpIsoGeometryFade(); vpIsoObjectFade(); }", path);
+            // Some addons patch every literal fadeDither(); after VP expands the includes.
+            // Give only the native implementation a private name. The one public call
+            // stays in main so addon conditions still run before deferred picking.
+            String include = "#include \"lib/fade.glsl\"";
+            source = once(source, include, "#define fadeDither vpIsoNativeDither\n" + include
+                    + "\n#undef fadeDither\n"
+                    + "bool vpIsoDeferredFade;\n"
+                    + "void fadeDither() {\n"
+                    + "  if (vpIsoObjectsOn == 0) vpIsoNativeDither();\n"
+                    + "  else if (!vpIsoDeferredFade) vpIsoGeometryFade();\n"
+                    + "}\n", path);
+            source = once(source, "fadeDither();", "vpIsoDeferredFade = vpIsoPickStable();\n"
+                    + "  fadeDither();\n"
+                    + "  if (!vpIsoDeferredFade) vpIsoObjectFade();", path);
             if(path.equals("forward.frag")) {
                 source=once(source,"translucent(uDebugView == 1 ? s.albedo : s.light.rgb, c.a, fromEye);",
                         "translucent(uDebugView == 1 ? s.albedo : s.light.rgb, c.a * vpIsoObjectOpacity() * vpIsoGeometryOpacity(), fromEye);",path);
@@ -128,8 +137,10 @@ public final class NativeObjectShaders {
                         + "    if (vLook >= 0) c = look(vLook,vUv,c);\n"
                         + "    if (c.a < 0.01) discard;\n"
                         + "  } else if (vGlass == 0 || c.a < uAlphaRange.x || c.a >= uAlphaRange.y) discard;",path);
+                // Apply native opacity once and keep the colour hook for material addons.
                 source=once(source,"translucent(colour, c.a, length(vPos - uEye));",
-                        "translucent(colour, c.a * vpIsoObjectOpacity() * vpIsoGeometryOpacity(), length(vPos - uEye));",path);
+                        "c.a *= vpIsoObjectOpacity() * vpIsoGeometryOpacity();\n"
+                        + "  translucent(colour, c.a, length(vPos - uEye));",path);
             }
             int end = source.lastIndexOf('}');
             source = source.substring(0, end) + "  vpIsoRecordPick();\n"
@@ -153,7 +164,7 @@ public final class NativeObjectShaders {
                   return vFade.y > vFade.x ? 1.0 : 0.0;
                 }
                 """;
-            return header(source, (path.equals("forward.frag")?"#define VPISO_SMOOTH_FORWARD\n":"")+"void fadeDither();\n"+FRAGMENT);
+            return header(source, (path.equals("forward.frag")?"#define VPISO_SMOOTH_FORWARD\n":"")+FRAGMENT);
         }
         return source;
     }

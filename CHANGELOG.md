@@ -1,3 +1,9 @@
+# 0.3.1
+
+修复与鸣朝角色包 0.7.52 同时启用时，模型和玻璃着色器编译失败、Viewpoint 无法启动的问题。保留角色发光与眼部流光效果。两个等距组件请一起更新，完全退出游戏后重新启动。
+
+Fixed a model and glass shader conflict with WutheringLily 0.7.52 that prevented Viewpoint from starting. Character glow and animated eye effects are preserved. Update both isometric modules together and restart the game completely.
+
 # 0.3.0
 
 ## 中文
