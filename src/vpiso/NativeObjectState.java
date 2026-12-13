@@ -25,6 +25,8 @@ public final class NativeObjectState {
     private static volatile Pick latest;
     private static volatile long pickGeneration;
     private final IdentityHashMap<Object, Sample> sources = new IdentityHashMap<>();
+    // A native alpha callback may record a sample or start another capture.
+    private long sourceRevision;
     private final IsometricVisibility.CaptureQueries visibility = new IsometricVisibility.CaptureQueries();
     private final Map<Integer, Map<Integer, Sample>> meshes = new HashMap<>();
     private final Map<Integer, Sample> models = new HashMap<>();
@@ -56,6 +58,7 @@ public final class NativeObjectState {
 
     public void beginCapture(Frame frame) {
         this.frame = frame;
+        sourceRevision++;
         sources.clear(); meshes.clear(); models.clear(); crowns.clear(); ids.clear(); ids.add(null); assisted.clear();
         ask = MousePick.ask; yaw = RotationCamera.yawDegrees();
         generation = pickGeneration; capturedAt = System.nanoTime();
@@ -89,11 +92,14 @@ public final class NativeObjectState {
         Sample prior = state.sources.get(object);
         if (prior != null) return prior.alpha;
         zombie.iso.IsoObject nativeObject = (zombie.iso.IsoObject) object;
+        long before = state.sourceRevision;
         nativeObject.setTargetAlpha(player, target);
         AlphaUpdate.step(nativeObject,player);
         float current = nativeObject.getAlpha(player);
         current = Float.isFinite(current) ? Math.max(0f, Math.min(1f, current)) : target;
-        state.sample(object, current);
+        // We already saw a miss above. Recheck only if native code changed the table.
+        if (state.sourceRevision == before) state.recordSample(nativeObject, current);
+        else state.sample(object, current);
         return current;
     }
 
@@ -117,7 +123,15 @@ public final class NativeObjectState {
         if (source == null) return new Sample(1f, 0);
         Sample old = sources.get(source);
         if (old != null) return old;
-        zombie.iso.IsoObject nativeObject = (zombie.iso.IsoObject) source;
+        return recordSample((zombie.iso.IsoObject) source, alpha);
+    }
+
+    private void remember(Object source, Sample sample) {
+        sources.put(source, sample);
+        sourceRevision++;
+    }
+
+    private Sample recordSample(zombie.iso.IsoObject nativeObject, float alpha) {
         zombie.iso.IsoGridSquare square = nativeObject.getSquare();
         boolean candidate = ask != null && square != null
                 && !nativeObject.noPicking
@@ -143,10 +157,10 @@ public final class NativeObjectState {
             id |= ((faces << 6 | tile) + 1) << 16;
         }
         Sample sample = new Sample(alpha, id);
-        sources.put(source, sample);
+        remember(nativeObject, sample);
         if (candidate) {
-            ids.add(source);
-            if (interactive(source)) assisted.set(sample.id & 65535);
+            ids.add(nativeObject);
+            if (interactive(nativeObject)) assisted.set(sample.id & 65535);
         }
         return sample;
     }
@@ -164,7 +178,7 @@ public final class NativeObjectState {
         if(state==null || state.frame!=frame)return false;
         // Actors retain their existing ID0 blocker and native mouse interaction.
         Sample sample=state.sources.get(source);
-        if(sample==null) {sample=new Sample(alpha,0x20000000);state.sources.put(source,sample);}
+        if(sample==null) {sample=new Sample(alpha,0x20000000);state.remember(source,sample);}
         for(int i=first;i<frame.scene.models.count();i++)state.models.put(i,sample);
         return true;
     }
@@ -400,12 +414,12 @@ public final class NativeObjectState {
         if ((Boolean) GameAccess.field("zombie.iso.IsoObject", "noPicking", source)) return false;
         for (String name : new String[] { "IsoLightSwitch", "IsoDoor", "IsoWindow", "IsoWindowFrame", "IsoCurtain", "IsoThumpable", "IsoWorldInventoryObject" })
             if (GameAccess.type("zombie.iso.objects." + name).isInstance(source)) return true;
-        return GameAccess.call("zombie.iso.IsoObject", "getContainer", source, new Class<?>[0]) != null;
+        return GameAccess.call("zombie.iso.IsoObject", "getContainer", source) != null;
     }
 
     public static Object picked(Object original) {
         if (IsometricBridge.active() && original != null
-                && GameAccess.call("zombie.iso.IsoObject", "getSquare", original, new Class<?>[0]) != null
+                && GameAccess.call("zombie.iso.IsoObject", "getSquare", original) != null
                 && !ClientSession.currentObject(original)) original = null;
         Pick pick = latest;
         if (!IsometricBridge.active() || pick == null
@@ -418,7 +432,7 @@ public final class NativeObjectState {
         int id = choose(pick.pixels, pick.bits, pick.assisted, current.x() - pick.ask.x(), pick.ask.y() - current.y());
         Object selected = pick.ids.get(id);
         if (selected == null || !ClientSession.currentObject(selected)) return original;
-        Object square = GameAccess.call("zombie.iso.IsoObject", "getSquare", selected, new Class<?>[0]);
+        Object square = GameAccess.call("zombie.iso.IsoObject", "getSquare", selected);
         if (square == null) return original;
         GameAccess.set("viewpoint.interact.MouseTargets", "lastSquare", null, square);
         return selected;

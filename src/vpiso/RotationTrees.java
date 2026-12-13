@@ -127,16 +127,14 @@ public final class RotationTrees {
 
     /** Native candidate test with its foreground quadrant and square anchor rotated. */
     public static boolean obstructs(RotationCamera.Snapshot snapshot, Object tree) {
-        Object square = GameAccess.call("zombie.iso.IsoObject", "getSquare", tree, new Class<?>[0]);
+        Object square = GameAccess.call("zombie.iso.IsoObject", "getSquare", tree);
         if (snapshot == null || square == null) return false;
         int x = ((Number) GameAccess.field("zombie.iso.IsoGridSquare", "x", square)).intValue();
         int y = ((Number) GameAccess.field("zombie.iso.IsoGridSquare", "y", square)).intValue();
         int z = ((Number) GameAccess.field("zombie.iso.IsoGridSquare", "z", square)).intValue();
         Object player = ((Object[]) GameAccess.field("zombie.characters.IsoPlayer", "players", null))[0];
         if (player == null) return false;
-        boolean unrestricted = (Boolean) GameAccess.call("zombie.characters.IsoPlayer", "isAnyAimKeyDown", player,
-                new Class<?>[0]) || GameAccess.call("zombie.characters.IsoPlayer", "getVehicle", player,
-                new Class<?>[0]) != null;
+        boolean unrestricted = (Boolean) GameAccess.call("zombie.characters.IsoPlayer", "isAnyAimKeyDown", player) || GameAccess.call("zombie.characters.IsoPlayer", "getVehicle", player) != null;
         Matrix4f view = snapshot.view();
         if (!unrestricted) {
             int px = (int) Math.floor(snapshot.camX()), py = (int) Math.floor(snapshot.camY());
@@ -155,7 +153,7 @@ public final class RotationTrees {
         RotationCamera.Snapshot snapshot = DRAWING.get();
         if (snapshot == null) return false;
         Object stack = stack("projectionMatrixStack");
-        Matrix4f matrix = (Matrix4f) GameAccess.call("zombie.core.opengl.MatrixStack", "alloc", stack, new Class<?>[0]);
+        Matrix4f matrix = (Matrix4f) GameAccess.call("zombie.core.opengl.MatrixStack", "alloc", stack);
         matrix.set(snapshot.projection());
         GameAccess.call("zombie.core.opengl.MatrixStack", "push", stack, new Class<?>[] { Matrix4f.class }, matrix);
         return true;
@@ -165,7 +163,7 @@ public final class RotationTrees {
         RotationCamera.Snapshot snapshot = DRAWING.get();
         if (snapshot == null) return false;
         Object stack = stack("modelViewMatrixStack");
-        Matrix4f matrix = (Matrix4f) GameAccess.call("zombie.core.opengl.MatrixStack", "alloc", stack, new Class<?>[0]);
+        Matrix4f matrix = (Matrix4f) GameAccess.call("zombie.core.opengl.MatrixStack", "alloc", stack);
         Matrix4f view = snapshot.view();
         float rx = view.m00(), rz = view.m20();
         float length = (float) Math.hypot(rx, rz);

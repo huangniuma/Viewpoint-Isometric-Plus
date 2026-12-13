@@ -52,9 +52,8 @@ public final class IsometricShaders {
     private IsometricShaders() { }
 
     /** Verified VP 0.1.7 packs, including True Weathers' Default inheritance. */
-    public static boolean supports(String pack) {
-        return Set.of("library", "default", "vivid", "somber", "trueweathers").contains(pack);
-    }
+    private static final Set<String> SUPPORTED = Set.of("library", "default", "vivid", "somber", "trueweathers");
+    public static boolean supports(String pack) { return SUPPORTED.contains(pack); }
 
     /** Called after Shaders.read(String, Active, boolean[]) selects a resource. */
     public static String rewrite(String path, String source) {

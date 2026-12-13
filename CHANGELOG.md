@@ -1,3 +1,28 @@
+# 0.3.0
+
+## 中文
+
+**旧版 3D 用户请额外勾选「Viewpoint 等距 3D」，再完全退出并重启游戏。** 原有设置会保留。请同时更新两个模块，使用 Viewpoint 0.1.7 和 ZombieBuddy 2.3.4 或更高版本。本次按《僵尸毁灭工程》42.22.2 验证。
+
+- 一次订阅提供两个可选模组。只开「Viewpoint 等距增强」保留原版外观和增强光影。只开「Viewpoint 等距 3D」即可使用模型与旋转视角，保留基础光照和原版水面。双开时按 Delete，在「选项 → Viewpoint 等距增强」中打开「启用 3D 模型」。
+- 原版等距阴影异步读取精灵图集，补处理稍后载入的物件，修复部分家具投影残留。
+- 修正 3D 镜头移动时的细微偏移，减少重复的视野与墙体查询。离线单人模式会跳过已确认高于区块最高层的空格。
+- 修复重复清空外观缓存引起的僵尸闪烁。密集尸群首次载入仍可能延迟显示。高楼和大群僵尸同时出现时仍可能掉帧，部分街道和新区加载测试出现回退。
+
+本次未完整验证联机、True Weathers 和 Project Reflections。跨区集中生成尸群时曾遇到并行换装异常，移除 Viewpoint 和两项附加模组后也能复现。
+
+## English
+
+**Existing 3D users should also enable Viewpoint Isometric 3D and fully restart the game.** Saved preferences carry over. Update both modules together. Use Viewpoint 0.1.7 and ZombieBuddy 2.3.4 or later. Tested with Project Zomboid 42.22.2.
+
+- One subscription provides two optional entries. Use Isometric Plus for the original appearance with enhanced lighting. Use Isometric 3D alone for models and camera rotation with basic lighting and original water. With both enabled, press Delete and turn on **Enable 3D models** under **Options → Viewpoint Isometric Plus**.
+- Original-view shadows now read sprite atlases asynchronously and pick up objects that load later. Fixed lingering shadows on some furniture.
+- Corrected small camera shifts during movement and reduced repeated visibility and wall checks. Offline single-player skips empty tiles confirmed to be above a loaded chunk’s highest level.
+- Fixed a source of zombie flicker caused by repeatedly clearing character appearances. Crowds may still take time to appear on first load. Dense high-rise areas remain demanding. Some street and first-visit measurements regressed.
+
+Multiplayer, True Weathers and Project Reflections did not receive full coverage. A parallel outfit error during cross-area crowd stress tests also occurred without Viewpoint or either addon.
+
+
 # 0.2.50–0.2.51 更新说明 / Changes
 
 ## 中文

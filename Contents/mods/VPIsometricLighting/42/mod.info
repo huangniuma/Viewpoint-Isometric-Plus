@@ -1,12 +1,12 @@
 name=Viewpoint Isometric Plus
 id=VPIsometricLighting
 author=Hesin, GPT6
-modversion=0.2.51
-description=0.2.51: Avoids ordinary mesh submissions outside each actual sun/moon shadow projection, retaining offscreen casters, actors and vegetation. Preserves shadow quality and update timing. Authors: Hesin, GPT6.
+modversion=0.3.0
+description=Dynamic shadows, color, water, grass, snow and tracks in the original isometric view. Enable Viewpoint Isometric 3D as well for models.
 poster=poster.png
 versionMin=42.22
 versionMax=42.22
 require=\Viewpoint,\ZombieBuddy
-ZBVersionMin=2.3.0
+ZBVersionMin=2.3.4
 javaJarFile=media/java/client/VPIsometricLighting.jar
-javaPkgName=vpiso
+javaPkgName=vpisolight

@@ -7,7 +7,7 @@ import zombie.iso.sprite.IsoSprite;
 
 /** Immutable native draw provenance. No live object is retained by the render queue. */
 public final class NativeSource {
-    private static final Class<?>[] NONE=new Class<?>[0];
+    private static final Class<?>[] FRAME_ARGS={zombie.iso.sprite.IsoSpriteInstance.class};
     public final float x,y,level;
     public final int kind;
     public final float[] bounds;
@@ -23,32 +23,36 @@ public final class NativeSource {
     private NativeSource(float x,float y,float level,int kind,float[] bounds,float[] owner) {
         this.x=x;this.y=y;this.level=level;this.kind=kind;this.bounds=bounds.clone();
         this.owner=owner;
-        key="object:"+Float.floatToIntBits(x)+":"+Float.floatToIntBits(y)+":"
-                +Float.floatToIntBits(level)+":"+kind+":"+java.util.Arrays.toString(owner)+":"+java.util.Arrays.toString(this.bounds);
+        var text=new StringBuilder(144).append("object:").append(Float.floatToIntBits(x)).append(':')
+                .append(Float.floatToIntBits(y)).append(':').append(Float.floatToIntBits(level)).append(':').append(kind);
+        appendValues(text,owner);
+        appendValues(text,this.bounds);
+        key=text.toString();
+    }
+    private static void appendValues(StringBuilder text,float[] values) {
+        text.append(":[");
+        if(values.length>0)text.append(values[0]);
+        for(int i=1;i<values.length;i++)text.append(", ").append(values[i]);
+        text.append(']');
     }
     public static NativeSource sprite(IsoSprite sprite,Object instance,IsoObject object,float x,float y,float level,IsoDirections direction) {
         if(object==null || sprite==null)return null;
-        int frame=((Number)GameAccess.call("zombie.iso.sprite.IsoSprite","getCurrentSpriteFrame",sprite,
-                new Class<?>[]{GameAccess.type("zombie.iso.sprite.IsoSpriteInstance")},instance)).intValue();
-        boolean snow=(Boolean)GameAccess.call("zombie.iso.IsoObject","isUseSnowSprite",object,NONE);
-        Object texture=GameAccess.call("zombie.iso.sprite.IsoSprite","getTextureForFrame",sprite,
-                new Class<?>[]{int.class,IsoDirections.class,boolean.class},frame,direction,snow);
+        int frame=((Number)GameAccess.call("zombie.iso.sprite.IsoSprite","getCurrentSpriteFrame",sprite,FRAME_ARGS,instance)).intValue();
+        var texture=sprite.getTextureForFrame(frame,direction,object.isUseSnowSprite());
         if(texture==null)return null;
-        String name=(String)GameAccess.field("zombie.iso.sprite.IsoSprite","name",sprite);
+        String name=sprite.name;
         boolean foliage=name!=null && (name.startsWith("f_bushes_") || name.startsWith("vegetation_ornamental_"));
         float[] bounds=packed(object,sprite);
         if(bounds==null)bounds=art(texture);
         if(bounds==null)return null;
-        float rise=((Number)GameAccess.call("zombie.iso.IsoObject","getRenderYOffset",object,NONE)).floatValue()/96f*2.4494896f;
+        float rise=object.getRenderYOffset()/96f*2.4494896f;
         bounds[1]+=rise;bounds[4]+=rise;
-        Object square=GameAccess.call("zombie.iso.IsoObject","getSquare",object,NONE);
-        int index=square==null?-1:((java.util.List<?>)GameAccess.call("zombie.iso.IsoGridSquare","getObjects",square,NONE)).indexOf(object);
-        float[] owner=square==null?new float[2]:ownerKey((int)number("zombie.iso.IsoGridSquare","x",square),
-                (int)number("zombie.iso.IsoGridSquare","y",square),(int)number("zombie.iso.IsoGridSquare","z",square),index);
+        var square=object.getSquare();
+        int index=square==null?-1:square.getObjects().indexOf(object);
+        float[] owner=square==null?new float[2]:ownerKey(square.x,square.y,square.z,index);
         // Native picnic-table sections have ItemHeight and CustomName=Table,
         // but deliberately lack IsTable. Include that native furniture role.
-        boolean table=!foliage && ((Boolean)GameAccess.call("zombie.iso.IsoObject","isTableSurface",object,NONE)
-                || "Table".equals(GameAccess.call("zombie.iso.IsoObject","getProperty",object,new Class<?>[]{String.class},"CustomName")));
+        boolean table=!foliage && (object.isTableSurface() || "Table".equals(object.getProperty("CustomName")));
         return new NativeSource(x+.5f,y+.5f,level,foliage?4:table?5:3,bounds,owner);
     }
     /** Batch coordinates are native square+1, not the VP square centre. */
@@ -63,8 +67,7 @@ public final class NativeSource {
     }
     private static float[] art(Object texture) {
         // Public, pure geometry conversion; do not enter PlantGather's worker cache.
-        float[] card=(float[])GameAccess.call("viewpoint.world.TileMeshes","plantCard",null,
-                new Class<?>[]{GameAccess.type("zombie.core.textures.Texture")},texture);
+        float[] card=viewpoint.world.TileMeshes.plantCard((zombie.core.textures.Texture)texture);
         float r=Math.max(Math.abs(card[0]),Math.abs(card[1]));
         if(!Float.isFinite(r) || r<.001f || !Float.isFinite(card[2]) || !Float.isFinite(card[3]) || card[3]-card[2]<.001f)return null;
         return new float[]{-r,card[2],-r,r,card[3],r};

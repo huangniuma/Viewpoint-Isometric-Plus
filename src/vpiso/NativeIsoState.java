@@ -45,13 +45,13 @@ public final class NativeIsoState {
         try {
             float timer = ((Number) GameAccess.field("zombie.characters.IsoPlayer", "dirtyRecalcGridStackTime", player)).floatValue();
             Object time = GameAccess.staticCall("zombie.GameTime", "getInstance");
-            float multiplier = ((Number) GameAccess.call("zombie.GameTime", "getMultiplier", time, new Class<?>[0])).floatValue();
+            float multiplier = ((Number) GameAccess.call("zombie.GameTime", "getMultiplier", time)).floatValue();
             GameAccess.set("zombie.characters.IsoPlayer", "dirtyRecalcGridStackTime", player, timer - multiplier / 4f);
             boolean force = (Boolean) GameAccess.call(CELL, "checkNewlyOnScreenChunks", renderer, INT, playerIndex);
             force |= (Boolean) GameAccess.call(CELL, "recalculateGridStacks", renderer,
                     new Class<?>[] { GameAccess.type("zombie.characters.IsoPlayer"), int.class }, player, playerIndex);
             force |= (Boolean) GameAccess.call(CUTS, "checkPlayerRoom", cutaways, INT, playerIndex);
-            force |= (Boolean) GameAccess.call("zombie.iso.IsoCell", "SetCutawayRoomsForPlayer", cell, new Class<?>[0]);
+            force |= (Boolean) GameAccess.call("zombie.iso.IsoCell", "SetCutawayRoomsForPlayer", cell);
             ArrayList<?> chunks = (ArrayList<?>) GameAccess.field(state.getClass().getName(), "onScreenChunks", state);
             force |= (Boolean) GameAccess.call(CUTS, "checkExteriorWalls", cutaways, new Class<?>[] { ArrayList.class }, chunks);
             force |= (Boolean) GameAccess.call(CUTS, "checkSlopedSurfaces", cutaways, new Class<?>[] { ArrayList.class }, chunks);
@@ -160,12 +160,12 @@ public final class NativeIsoState {
         long[] rooms = (long[]) GameAccess.field("zombie.iso.IsoCell", "playerWindowPeekingRoomId", cell);
         long before = rooms[index];
         rooms[index] = -1;
-        Object building = GameAccess.call("zombie.iso.IsoMovingObject", "getCurrentBuilding", player, new Class<?>[0]);
+        Object building = GameAccess.call("zombie.iso.IsoMovingObject", "getCurrentBuilding", player);
         if (building == null) {
-            Object direction = GameAccess.call("zombie.characters.IsoGameCharacter", "getForwardDirection", player, new Class<?>[0]);
+            Object direction = GameAccess.call("zombie.characters.IsoGameCharacter", "getForwardDirection", player);
             Object facing = GameAccess.call("zombie.iso.IsoDirections", "fromAngle", null,
                     new Class<?>[] { GameAccess.type("zombie.iso.Vector2") }, direction);
-            Object square = GameAccess.call("zombie.iso.IsoMovingObject", "getCurrentSquare", player, new Class<?>[0]);
+            Object square = GameAccess.call("zombie.iso.IsoMovingObject", "getCurrentSquare", player);
             building = GameAccess.call("zombie.iso.IsoCell", "GetPeekedInBuilding", cell,
                     new Class<?>[] { GameAccess.type("zombie.iso.IsoGridSquare"), GameAccess.type("zombie.iso.IsoDirections") }, square, facing);
             if (building != null) rooms[index] = ((Number) GameAccess.field("zombie.iso.IsoCell", "playerPeekedRoomId", cell)).longValue();
@@ -181,11 +181,11 @@ public final class NativeIsoState {
                 new Class<?>[] { float.class }, 60f);
         int lightcache = ((Number) GameAccess.staticCall("zombie.iso.IsoGridSquare", "getLightcache")).intValue();
         if (lightcache <= 0) GameAccess.call("zombie.iso.IsoGridSquare", "setLightcache", null, INT, 90);
-        Iterable<?> moving = (Iterable<?>) GameAccess.call("zombie.iso.IsoCell", "getObjectList", cell, new Class<?>[0]);
-        for (Object object : moving) GameAccess.call("zombie.entity.GameEntity", "renderlast", object, new Class<?>[0]);
-        ArrayList<?> updaters = (ArrayList<?>) GameAccess.call("zombie.iso.IsoCell", "getStaticUpdaterObjectList", cell, new Class<?>[0]);
+        Iterable<?> moving = (Iterable<?>) GameAccess.call("zombie.iso.IsoCell", "getObjectList", cell);
+        for (Object object : moving) GameAccess.call("zombie.entity.GameEntity", "renderlast", object);
+        ArrayList<?> updaters = (ArrayList<?>) GameAccess.call("zombie.iso.IsoCell", "getStaticUpdaterObjectList", cell);
         for (int i = 0; i < updaters.size(); i++) {
-            GameAccess.call("zombie.entity.GameEntity", "renderlast", updaters.get(i), new Class<?>[0]);
+            GameAccess.call("zombie.entity.GameEntity", "renderlast", updaters.get(i));
         }
         GameAccess.call("zombie.iso.objects.IsoTree", "checkChopTreeIndicators", null, INT, playerIndex);
         GameAccess.staticCall("zombie.iso.objects.IsoTree", "renderChopTreeIndicators");

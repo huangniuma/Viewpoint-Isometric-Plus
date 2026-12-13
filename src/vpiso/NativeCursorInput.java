@@ -7,7 +7,7 @@ public final class NativeCursorInput {
     private static final ThreadLocal<Boolean> CONFIRM = new ThreadLocal<>();
 
     public static void sample(Object component) {
-        Object owner = GameAccess.call("zombie.characters.ecs.ECSComponent", "getECSOwnerEntity", component, new Class<?>[0]);
+        Object owner = GameAccess.call("zombie.characters.ecs.ECSComponent", "getECSOwnerEntity", component);
         Object[] players = (Object[]) GameAccess.field("zombie.characters.IsoPlayer", "players", null);
         if (owner == null || players == null || players.length == 0 || owner != players[0]) return;
         if (!IsometricBridge.rotationAllowed()
@@ -24,7 +24,7 @@ public final class NativeCursorInput {
         Object drag = cell == null ? null : GameAccess.call("zombie.iso.IsoCell", "getDrag", cell,
                 new Class<?>[] { int.class }, 0);
         boolean released = (Boolean) GameAccess.call("zombie.characters.component.CharacterInputComponent",
-                "isBuildButtonReleased", component, new Class<?>[0]);
+                "isBuildButtonReleased", component);
         observe(drag, released);
         sampledComponent = component;
     }

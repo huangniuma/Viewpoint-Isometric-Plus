@@ -46,7 +46,7 @@ public final class ReflectionVisibility {
             // Re-evaluate their sources every frame, independently of its scan interval.
             for (Object source : SOURCES.values()) {
                 if (!GameAccess.type("zombie.iso.IsoObject").isInstance(source) || alphas.containsKey(source)) continue;
-                Object square = GameAccess.call("zombie.iso.IsoObject", "getSquare", source, new Class<?>[0]);
+                Object square = GameAccess.call("zombie.iso.IsoObject", "getSquare", source);
                 alphas.put(source, currentSource(cell, square, source)
                         ? IsometricVisibility.objectAlpha(frame, square, source, player) : 0f);
             }
@@ -63,7 +63,7 @@ public final class ReflectionVisibility {
         if (loaded != square) return false;
         // removeFromSquare leaves getSquare non-null. Cached reflections must not
         // keep rendering a removed object or an object from an unloaded map square.
-        Object objects = GameAccess.call("zombie.iso.IsoGridSquare", "getObjects", square, new Class<?>[0]);
+        Object objects = GameAccess.call("zombie.iso.IsoGridSquare", "getObjects", square);
         for (Object object : (java.util.List<?>) objects) if (object == source) return true;
         return false;
     }

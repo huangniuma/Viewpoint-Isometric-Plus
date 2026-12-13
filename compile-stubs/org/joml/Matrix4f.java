@@ -2,6 +2,7 @@ package org.joml;
 // Exact descriptors checked against the installed JOML. Never shipped or used at runtime.
 public class Matrix4f implements Matrix4fc {
     public Matrix4f() {}
+    public Matrix4f m32(float value) { throw new UnsupportedOperationException(); }
     public Matrix4f(Matrix4fc value) {}
     public Matrix4f mul(Matrix4fc value) { throw new UnsupportedOperationException(); }
     public Matrix4f invert() { throw new UnsupportedOperationException(); }

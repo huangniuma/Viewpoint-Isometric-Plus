@@ -16,7 +16,6 @@ import zombie.core.textures.TextureDraw;
 public final class NativeTrees extends TextureDraw.GenericDrawer {
     private static final String BATCH="zombie.iso.fboRenderChunk.FBORenderTrees";
     private static final String CELL="zombie.iso.fboRenderChunk.FBORenderCell";
-    private static final Class<?>[] NONE=new Class<?>[0];
     private final IdentityHashMap<Object,Boolean> seen=new IdentityHashMap<>();
     private final List<Object> trees=new ArrayList<>();
     private final NativeTreeSort sort=new NativeTreeSort();
@@ -33,9 +32,8 @@ public final class NativeTrees extends TextureDraw.GenericDrawer {
     public void prepare(Frame value) { frame=value;NearVegetationCompat.owners(value,modeled); }
 
     public void add(Object square) {
-        List<?> objects=(List<?>)GameAccess.call("zombie.iso.IsoGridSquare","getObjects",square,NONE);
-        Class<?> treeType=GameAccess.type("zombie.iso.objects.IsoTree");
-        for (Object object:objects) if (treeType.isInstance(object) && seen.put(object,true)==null) trees.add(object);
+        for (Object object : ((zombie.iso.IsoGridSquare) square).getObjects())
+            if (object instanceof zombie.iso.objects.IsoTree && seen.put(object, true) == null) trees.add(object);
     }
 
     public void capture(Object renderer,int player) {
@@ -52,7 +50,7 @@ public final class NativeTrees extends TextureDraw.GenericDrawer {
         boolean oldTranslucent=(Boolean)GameAccess.field(CELL,"renderTranslucentOnly",renderer);
         GameAccess.staticCall(BATCH,"startFrame");
         batch=GameAccess.staticCall(BATCH,"alloc");
-        GameAccess.call(BATCH,"init",batch,NONE);
+        GameAccess.call(BATCH,"init",batch);
         @SuppressWarnings("unchecked")
         List<Object> captured=(List<Object>)GameAccess.field(BATCH,"trees",batch);
         // Native transparent crowns still write depth. Submit far roots first so a
@@ -63,7 +61,7 @@ public final class NativeTrees extends TextureDraw.GenericDrawer {
             GameAccess.set(BATCH,"current",null,batch);
             GameAccess.set(CELL,"renderTranslucentOnly",renderer,true);
             for (Object tree:trees) {
-                Object square=GameAccess.call("zombie.iso.IsoObject","getSquare",tree,NONE);
+                Object square=GameAccess.call("zombie.iso.IsoObject","getSquare",tree);
                 if (!(Boolean)GameAccess.call(CELL,"shouldRenderSquare",renderer,
                         new Class<?>[]{GameAccess.type("zombie.iso.IsoGridSquare")},square)) continue;
                 boolean translucent=(Boolean)GameAccess.call(CELL,"isTranslucentTree",renderer,
@@ -190,7 +188,7 @@ public final class NativeTrees extends TextureDraw.GenericDrawer {
             GL11.glDisable(GL11.GL_CULL_FACE);
             GL11.glEnable(GL11.GL_ALPHA_TEST); GL11.glAlphaFunc(GL11.GL_GREATER,0f);
             GL11.glEnable(GL11.GL_BLEND); GL11.glBlendFunc(GL11.GL_SRC_ALPHA,GL11.GL_ONE_MINUS_SRC_ALPHA);
-            GameAccess.call(BATCH,"render",batch,NONE);
+            GameAccess.call(BATCH,"render",batch);
             } finally {
                 if(order!=null){RotationTrees.endOrder(order);order=null;}
                 if(all!=null){records.clear();records.addAll(all);}
@@ -202,7 +200,7 @@ public final class NativeTrees extends TextureDraw.GenericDrawer {
     @Override public void postRender() { release(); }
 
     public void release() {
-        if (batch!=null) { GameAccess.call(BATCH,"postRender",batch,NONE); batch=null; }
+        if (batch!=null) { GameAccess.call(BATCH,"postRender",batch); batch=null; }
         highlighted.clear();
         modelRecords.clear();
     }

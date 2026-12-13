@@ -31,8 +31,7 @@ public final class RotationLayers {
     public static void beforeVision(int player) {
         Object vision = GameAccess.staticCall(VISION, "getInstance");
         Object sprites = GameAccess.field("zombie.core.SpriteRenderer", "instance", null);
-        int index = ((Number) GameAccess.call("zombie.core.SpriteRenderer", "getMainStateIndex", sprites,
-                new Class<?>[0])).intValue();
+        int index = ((Number) GameAccess.call("zombie.core.SpriteRenderer", "getMainStateIndex", sprites)).intValue();
         Object drawer = ((Object[][]) GameAccess.field(VISION, "drawers", vision))[player][index];
         NativeVision.beforeVision(drawer);
         synchronized (QUEUED) {

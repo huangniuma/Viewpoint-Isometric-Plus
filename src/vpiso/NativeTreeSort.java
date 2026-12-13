@@ -6,7 +6,6 @@ import java.util.List;
 
 /** Capture-owned keys: retain native stable order without rereading each comparator's coordinates. */
 final class NativeTreeSort {
-    private static final Class<?>[] NONE = new Class<?>[0];
     private static final Comparator<Key> FIXED = Comparator.comparingDouble((Key k) -> k.fixed)
             .thenComparingDouble(k -> k.y).thenComparingDouble(k -> k.x);
     private static final Comparator<Key> PROJECTED = Comparator.comparingDouble(k -> k.projected);
@@ -49,6 +48,6 @@ final class NativeTreeSort {
     }
 
     private static float coordinate(Object tree, String method) {
-        return ((Number) GameAccess.call("zombie.iso.IsoObject", method, tree, NONE)).floatValue();
+        return ((Number) GameAccess.call("zombie.iso.IsoObject", method, tree)).floatValue();
     }
 }

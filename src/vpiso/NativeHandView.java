@@ -6,14 +6,14 @@ import org.joml.Matrix4f;
 public final class NativeHandView {
     public static void capture(Matrix4f view, Object character) {
         float angle = ((Number) GameAccess.call("zombie.characters.IsoGameCharacter",
-                "getDirectionAngleRadians", character, new Class<?>[0])).floatValue();
+                "getDirectionAngleRadians", character)).floatValue();
         Object animation = GameAccess.call("zombie.characters.IsoGameCharacter",
-                "getAnimationPlayer", character, new Class<?>[0]);
+                "getAnimationPlayer", character);
         boolean aiming = GameAccess.type("zombie.characters.IsoPlayer").isInstance(character)
-                && (Boolean) GameAccess.call("zombie.characters.IsoPlayer", "isAiming", character, new Class<?>[0]);
+                && (Boolean) GameAccess.call("zombie.characters.IsoPlayer", "isAiming", character);
         if (animation != null && !aiming) {
             float rendered = ((Number) GameAccess.call("zombie.core.skinnedmodel.animation.AnimationPlayer",
-                    "getAngle", animation, new Class<?>[0])).floatValue();
+                    "getAngle", animation)).floatValue();
             if (Float.isFinite(rendered)) angle = rendered;
         }
         view.setLookAt(0f, 1.5f, 0f, -(float) Math.cos(angle), 1.5f,

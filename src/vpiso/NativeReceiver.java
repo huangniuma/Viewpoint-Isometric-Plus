@@ -9,6 +9,11 @@ public final class NativeReceiver {
     public final Matrix4f inverse = new Matrix4f();
     public final float[] origin = new float[3];
     public float worldZ;
+    // Each receiver belongs to one sprite slot. These temporaries never leave capture/fit.
+    private final double[][] samples = new double[4][3];
+    private final double[] values = new double[16];
+    private final Matrix4d forward = new Matrix4d();
+    private final float[] result = new float[16];
 
     public void capture(Frame frame, int player) {
         capture(frame, player, false);
@@ -35,11 +40,10 @@ public final class NativeReceiver {
             Object debug = GameAccess.field("zombie.debug.DebugOptions", "instance", null);
             Object options = GameAccess.field(debug.getClass().getName(), "fboRenderChunk", debug);
             Object combined = GameAccess.field(options.getClass().getName(), "combinedFbo", options);
-            if (!(Boolean) GameAccess.call("zombie.debug.BooleanDebugOption", "getValue", combined, new Class<?>[0]))
+            if (!(Boolean) GameAccess.call("zombie.debug.BooleanDebugOption", "getValue", combined))
                 shiftDepth = -(number(camera, "fixJigglyModelsSquareX") + number(camera, "fixJigglyModelsSquareY"))
                         * (.46187335f / 8f / 40f);
         }
-        double[][] samples = new double[4][3];
         for (int i = 0; i < 4; i++) {
             float x = frame.camX + (i == 1 ? 1 : 0), y = frame.camY + (i == 2 ? 1 : 0), z = frame.camZ + (i == 3 ? 1 : 0);
             samples[i][0] = (screen("XToScreenExact", x, y, z, player) + shiftX) / w;
@@ -52,15 +56,15 @@ public final class NativeReceiver {
     /** Each sample is normalized screen X, bottom-up screen Y, native window depth. */
     public void fit(double[][] samples) {
         for (int r = 0; r < 3; r++) origin[r] = (float) samples[0][r];
-        double[] values = new double[16];
         values[15] = 1;
         for (int c = 0; c < 3; c++) for (int r = 0; r < 3; r++) values[c * 4 + r] = samples[c + 1][r] - samples[0][r];
         // Array set recomputes JOML's matrix properties; indexed set retains identity flags.
-        Matrix4d forward = new Matrix4d().set(values);
-        if (!Double.isFinite(forward.determinant()) || Math.abs(forward.determinant()) < 1e-16) {
+        forward.set(values);
+        double determinant = forward.determinant();
+        if (!Double.isFinite(determinant) || Math.abs(determinant) < 1e-16) {
             throw new IllegalStateException("Native screen/depth transform is singular");
         }
-        inverse.set(forward.invert().get(new float[16]));
+        inverse.set(forward.invert().get(result));
     }
 
     private static int size(String method, int player) {

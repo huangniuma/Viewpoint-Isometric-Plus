@@ -8,16 +8,15 @@ import org.lwjgl.opengl.GL11;
 public final class NativeVehicleHints {
     private static final String LINES = "zombie.debug.LineDrawer";
     private static final String LINE = LINES + "$DrawableLine";
-    private static final Class<?>[] NONE = new Class<?>[0];
 
     @SuppressWarnings("unchecked")
     public static void render(Object cell, RotationCamera.Snapshot rotation) {
         List<Object> lines = (List<Object>) GameAccess.field(LINES, "lines", null);
         int first = lines.size();
         try {
-            Iterable<?> vehicles = (Iterable<?>) GameAccess.call("zombie.iso.IsoCell", "getVehicles", cell, NONE);
+            Iterable<?> vehicles = (Iterable<?>) GameAccess.call("zombie.iso.IsoCell", "getVehicles", cell);
             for (Object vehicle : vehicles)
-                GameAccess.call("zombie.vehicles.BaseVehicle", "renderUsableArea", vehicle, NONE);
+                GameAccess.call("zombie.vehicles.BaseVehicle", "renderUsableArea", vehicle);
             if (rotation == null || lines.size() == first) return;
             // Match the native late line consumer, after world/placement drawing has been queued.
             GameAccess.call("zombie.IndieGL", "StartShader", null, new Class<?>[] { int.class }, 0);

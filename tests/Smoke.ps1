@@ -14,7 +14,7 @@ $buildInputs = @{
     ZombieBuddyJar = $ZombieBuddyJar
     CompilerJar = $CompilerJar
 }
-& (Join-Path $projectDirectory 'build.ps1') @buildInputs
+$pair = & (Join-Path $projectDirectory 'build.ps1') @buildInputs
 
 $GameDirectory = (Resolve-Path -LiteralPath $GameDirectory).Path
 $ViewpointJar = (Resolve-Path -LiteralPath $ViewpointJar).Path
@@ -25,21 +25,19 @@ $java = (Get-Command java -CommandType Application -ErrorAction Stop | Select-Ob
 $javaRuntime = Join-Path $GameDirectory 'jre64/bin/java.exe'
 if (!(Test-Path -LiteralPath $javaRuntime -PathType Leaf)) { throw "Missing game runtime: $javaRuntime" }
 $gameJar = Join-Path $GameDirectory 'projectzomboid.jar'
-$classDirectory = Join-Path $projectDirectory 'build/classes'
-$smokeDirectory = Join-Path $projectDirectory 'build/smoke'
-if ((Test-Path -LiteralPath $smokeDirectory) -and
-    ((Get-Item -LiteralPath $smokeDirectory -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-    throw 'The generated smoke directory must not be a link or junction.'
-}
-New-Item -ItemType Directory -Force -Path $smokeDirectory | Out-Null
-
-# Real dependency classes are used both to compile and run; compilation stubs are absent.
-$runtimePath = "$smokeDirectory;$classDirectory;$ViewpointJar;$ZombieBuddyJar;$gameJar;$GameDirectory"
+$smokeDirectory = Join-Path $pair 'smoke'
+New-Item -ItemType Directory -Path $smokeDirectory | Out-Null
+$light = Join-Path $pair 'vpisolight'
+$model = Join-Path $pair 'vpiso3d'
+$deps = "$ViewpointJar;$ZombieBuddyJar;$gameJar;$GameDirectory"
 $sources = @((Join-Path $PSScriptRoot 'CameraProbe.java'), (Join-Path $PSScriptRoot 'LinkageProbe.java'))
-& $java -jar $CompilerJar --release 17 -encoding UTF-8 -cp $runtimePath -d $smokeDirectory @sources
-if ($LASTEXITCODE -ne 0) { throw 'CPU smoke probe compilation failed.' }
-& $javaRuntime -Xverify:all -cp $runtimePath CameraProbe
-if ($LASTEXITCODE -ne 0) { throw 'Camera CPU smoke check failed.' }
-& $javaRuntime --enable-native-access=ALL-UNNAMED -Xverify:all -cp $runtimePath LinkageProbe $classDirectory
-if ($LASTEXITCODE -ne 0) { throw 'JVM linkage CPU smoke check failed.' }
-Write-Host 'CPU smoke checks passed.'
+& $java -jar $CompilerJar --release 17 -encoding UTF-8 -cp "$light;$model;$deps" -d $smokeDirectory @sources
+if ($LASTEXITCODE -ne 0) { throw 'Probe compilation failed.' }
+foreach ($classes in @($light, $model)) {
+    $runtimePath = "$smokeDirectory;$classes;$deps"
+    & $javaRuntime -Xverify:all -cp $runtimePath CameraProbe
+    if ($LASTEXITCODE -ne 0) { throw "Camera check failed for $classes" }
+    & $javaRuntime --enable-native-access=ALL-UNNAMED -Xverify:all -cp $runtimePath LinkageProbe $classes
+    if ($LASTEXITCODE -ne 0) { throw "Linkage check failed for $classes" }
+}
+Write-Host 'CPU smoke checks passed for both standalone modules.'

@@ -98,3 +98,8 @@ fixtures and NativeSurfaceReceiver/NativeGround helpers. Their launch scripts,
 captured evidence, dependency bytecode, failed cases and original source snapshots
 remain in the local archive and are not redistributed as runtime content.
 Portable verification remains tests/Smoke.ps1. No diagnostics run in the game.
+
+
+## 0.3.0 dual-module builds
+
+See [BUILDING.md](../BUILDING.md) for the parameters of `build.ps1` and `tests/Smoke.ps1`. The helper `build_pair.py` checks the shared class bytes and produces two independent JARs. No diagnostic agents ship with the player files.

@@ -4,7 +4,7 @@ import java.nio.file.Path;
 public final class LinkageProbe {
     public static void main(String[] args) throws Exception {
         int count = 0;
-        try (var files = Files.walk(Path.of(args[0],"vpiso"))) {
+        try (var files = Files.walk(Path.of(args[0]))) {
             for (Path path : files.filter(p -> p.toString().endsWith(".class")).toList()) {
                 String name = Path.of(args[0]).relativize(path).toString().replace('\\','.').replace('/','.').replaceAll("\\.class$","");
                 Class<?> type = Class.forName(name,false,ClassLoader.getSystemClassLoader());

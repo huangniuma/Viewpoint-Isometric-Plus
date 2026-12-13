@@ -37,14 +37,12 @@ public final class IsometricVisibility {
     static final class CaptureQueries {
         final IdentityHashMap<Object, SquareDecision> squares = new IdentityHashMap<>();
         final IdentityHashMap<Object, ObjectDecision> objects = new IdentityHashMap<>();
-        void clear() { squares.clear(); objects.clear(); }
+        ObjectDecision last;
+        void clear() { squares.clear(); objects.clear(); last = null; }
     }
-    private static final class SquareDecision {
-        final int player;
-        final boolean visible;
-        int forced = -1;
-        SquareDecision(int player, boolean visible) { this.player = player; this.visible = visible; }
-    }
+    private record SquareDecision(int player, int rule) {}
+    private static final SquareDecision[] LOCAL_RULES = {
+            new SquareDecision(0, -1), new SquareDecision(0, 0), new SquareDecision(0, 1) };
     private record ObjectDecision(Object square, int player, boolean forced, boolean allowed) {}
 
     static void beginCapture(CaptureQueries queries) { queries.clear(); QUERIES.set(queries); }
@@ -61,8 +59,7 @@ public final class IsometricVisibility {
         if (first < 0 || square == null || !Main.compatible) return;
         ModelDraws models = frame.scene.models;
         if (first >= models.count()) return;
-        Bindings api = BindingsHolder.API;
-        if (readLevel(api, square) < (int) Math.floor(PoolPitNativeView.height(frame.camZ) + .0001f)) {
+        if (((IsoGridSquare) square).getZ() < (int) Math.floor(PoolPitNativeView.height(frame.camZ) + .0001f)) {
             NativeObjectState.model(frame, object, first, 1f);
             return;
         }
@@ -120,15 +117,18 @@ public final class IsometricVisibility {
             Masks visible = masks.computeIfAbsent(key, k -> readMasks(
                     api, cutaways, cell, playerIndex, k));
             scene.meshModelSquares[index] = visible.squares;
-            Set<Integer> hiddenPacked = new HashSet<>(visible.hiddenObjects);
+            Set<Integer> hiddenPacked = visible.hiddenObjects;
             int[] modelObjects = (int[]) GameAccess.field(
                     "viewpoint.render.ChunkMeshData", "modelObjects", mesh);
             if (modelObjects != null) for (int object : modelObjects) {
                 // VP keeps a wall model if either side of its edge is visible. A native
                 // hidden source object must not reappear through its exterior neighbour.
                 if (object >= 0 && (object >>> 16) < 64
-                        && (visible.squares & (1L << (object >>> 16))) == 0)
+                        && (visible.squares & (1L << (object >>> 16))) == 0) {
+                    // The draw plan must never see extra packed-only exclusions.
+                    if (hiddenPacked == visible.hiddenObjects) hiddenPacked = new HashSet<>(hiddenPacked);
                     hiddenPacked.add(object);
+                }
             }
             if (!hiddenPacked.isEmpty()) packedHidden.put(index, hiddenPacked);
 
@@ -156,9 +156,8 @@ public final class IsometricVisibility {
         if (square == null) return 0f;
         Bindings api = BindingsHolder.API;
         Object cutaways = zombie.iso.fboRenderChunk.FBORenderCutaways.getInstance();
-        if (!shouldRender(api, cutaways, player, square)
-                || !allowObject(api, square, object, player,
-                    forcedSquare(api, cutaways, player, square))) return 0f;
+        int rule = squareRule(api, cutaways, player, square);
+        if (rule < 0 || !allowObject(api, square, object, player, rule == 1)) return 0f;
         if (object == null) return 1f;
         ObjectRenderInfo info = ((IsoObject) object).getRenderInfo(player);
         float alpha = objectTargetAlpha((IsoObject) object, player, info.targetAlpha);
@@ -185,24 +184,22 @@ public final class IsometricVisibility {
     private static Masks readMasks(Bindings api, Object cutaways, Object cell,
                                    int playerIndex, ChunkLevel key) {
         long squares = 0L;
-        Set<Integer> hiddenObjects = new HashSet<>();
+        Set<Integer> hiddenObjects = Collections.emptySet();
         for (int square = 0; square < 64; square++) {
             Object nativeSquare = readSquare(api, cell,
                     key.x + square % 8, key.y + square / 8, key.level);
             long bit = 1L << square;
             // Above the player, a missing square is not a visible building square.
             // This also covers roof faces VP emits into otherwise empty squares.
-            if (nativeSquare == null) {
-                continue;
-            }
-            if (shouldRender(api, cutaways, playerIndex, nativeSquare)) {
-                squares |= bit;
-                boolean forced = forcedSquare(api, cutaways, playerIndex, nativeSquare);
-                List<?> objects = ((IsoGridSquare) nativeSquare).getObjects();
-                for (int i = 0; i < objects.size(); i++) {
-                    if (!allowObject(api, nativeSquare, objects.get(i), playerIndex, forced))
-                        hiddenObjects.add(square << 16 | i);
-                }
+            if (nativeSquare == null) continue;
+            int rule = squareRule(api, cutaways, playerIndex, nativeSquare);
+            if (rule < 0) continue;
+            squares |= bit;
+            List<?> objects = ((IsoGridSquare) nativeSquare).getObjects();
+            for (int i = 0; i < objects.size(); i++) {
+                if (allowObject(api, nativeSquare, objects.get(i), playerIndex, rule == 1)) continue;
+                if (hiddenObjects.isEmpty()) hiddenObjects = new HashSet<>();
+                hiddenObjects.add(square << 16 | i);
             }
         }
         // Wall shape/partial alpha still comes from NativeWallCutaway. Object None/zero
@@ -218,7 +215,11 @@ public final class IsometricVisibility {
         if (prior != null && prior.square == square && prior.player == player && prior.forced == forced)
             return prior.allowed;
         boolean allowed = classifyObject(api, square, object, player, forced);
-        queries.objects.put(object, new ObjectDecision(square, player, forced, allowed));
+        // Adjacent objects can share the immutable result, never the classification itself.
+        ObjectDecision last = queries.last;
+        if (last == null || last.square != square || last.player != player || last.forced != forced || last.allowed != allowed)
+            queries.last = new ObjectDecision(square, player, forced, allowed);
+        queries.objects.put(object, queries.last);
         return allowed;
     }
 
@@ -266,22 +267,17 @@ public final class IsometricVisibility {
                 || west && (caps & 8) != 0 && (cutaway & 2) != 0 ? 0f : target;
     }
 
-    private static boolean shouldRender(Bindings api, Object cutaways, int player, Object square) {
-        CaptureQueries queries = QUERIES.get();
-        if (queries == null) return readShouldRender(api, cutaways, player, square);
-        SquareDecision prior = queries.squares.get(square);
-        if (prior != null && prior.player == player) return prior.visible;
-        boolean visible = readShouldRender(api, cutaways, player, square);
-        queries.squares.put(square, new SquareDecision(player, visible));
-        return visible;
-    }
-
-    private static boolean forcedSquare(Bindings api, Object cutaways, int player, Object square) {
+    // Both callers need the force flag exactly when the square is visible.
+    // -1 hidden, 0 visible, 1 forced. Never advance native alpha here.
+    private static int squareRule(Bindings api, Object cutaways, int player, Object square) {
         CaptureQueries queries = QUERIES.get();
         SquareDecision prior = queries == null ? null : queries.squares.get(square);
-        if (prior == null || prior.player != player) return readForced(api, cutaways, player, square);
-        if (prior.forced < 0) prior.forced = readForced(api, cutaways, player, square) ? 1 : 0;
-        return prior.forced != 0;
+        if (prior != null && prior.player == player) return prior.rule;
+        int rule = !readShouldRender(api, cutaways, player, square) ? -1
+                : readForced(api, cutaways, player, square) ? 1 : 0;
+        if (queries != null) queries.squares.put(square,
+                player == 0 ? LOCAL_RULES[rule + 1] : new SquareDecision(player, rule));
+        return rule;
     }
 
     private static boolean readShouldRender(Bindings api, Object cutaways, int player, Object square) {
@@ -315,15 +311,8 @@ public final class IsometricVisibility {
                 int owner = coarse ? mesh.runs[run * 3] : -1;
                 int first = coarse ? mesh.runs[run * 3 + 1] : mesh.first[page];
                 int count = coarse ? mesh.runs[run * 3 + 2] : mesh.count[page];
-                boolean keep = true;
-                if (owner >= 0) {
-                    int square = owner >>> 2;
-                    if (square < 64) {
-                        long bit = 1L << square;
-                        keep = (visible.squares & bit) != 0;
-                    }
-                }
-                if (!keep) {
+                int square = owner >>> 2;
+                if (square < 64 && (visible.squares & (1L << square)) == 0) {
                     changed = true;
                     continue;
                 }
@@ -365,7 +354,10 @@ public final class IsometricVisibility {
     }
 
     private static Object readSquare(Bindings api, Object cell, int x, int y, int level) {
-        try { return (Object) api.squareHandle.invokeExact(cell, x, y, level); }
+        try {
+            if (cell instanceof zombie.iso.IsoCell world) return world.getGridSquare(x, y, level);
+            return (Object) api.squareHandle.invokeExact(cell, x, y, level);
+        }
         catch (Throwable error) { throw new IllegalStateException("Native cutaway query failed: " + api.square.getName(), error); }
     }
 
@@ -379,11 +371,6 @@ public final class IsometricVisibility {
         catch (Throwable error) { throw new IllegalStateException("Native cutaway query failed: " + api.forceSquare.getName(), error); }
     }
 
-    private static int readLevel(Bindings api, Object square) {
-        try { return (int) api.levelHandle.invokeExact(square); }
-        catch (Throwable error) { throw new IllegalStateException("Native cutaway query failed: " + api.level.getName(), error); }
-    }
-
     private record ChunkLevel(int x, int y, int level) {}
     private record Masks(long squares, Set<Integer> hiddenObjects) {}
 
@@ -392,53 +379,29 @@ public final class IsometricVisibility {
     }
 
     private static final class Bindings {
-        final Method cutawaysInstance;
-        final Method shouldRender;
-        final Method chunk, cutawayData, shouldRenderSquare;
-        final Method forceSquare, objects, objectSquare, spriteGrid, gridLevels, objectInfo, renderInfo;
-        final Method square;
-        final Method level;
-        final MethodHandle objectInfoHandle, squareHandle, shouldRenderHandle, forceSquareHandle, levelHandle;
+        final Method shouldRender, forceSquare, objectInfo, square;
+        final MethodHandle objectInfoHandle, squareHandle, shouldRenderHandle, forceSquareHandle;
 
         Bindings() {
             try {
                 Class<?> cutaways = Class.forName("zombie.iso.fboRenderChunk.FBORenderCutaways");
                 Class<?> gridSquare = Class.forName("zombie.iso.IsoGridSquare");
                 Class<?> cell = Class.forName("zombie.iso.IsoCell");
-                cutawaysInstance = cutaways.getMethod("getInstance");
                 shouldRender = cutaways.getMethod("shouldRenderBuildingSquare", int.class, gridSquare);
                 forceSquare = cutaways.getMethod("isForceRenderSquare", int.class, gridSquare);
-                objects = gridSquare.getMethod("getObjects");
                 Class<?> object = Class.forName("zombie.iso.IsoObject");
-                objectSquare = object.getMethod("getSquare");
-                spriteGrid = object.getMethod("getSpriteGrid");
-                gridLevels = Class.forName("zombie.iso.sprite.IsoSpriteGrid").getMethod("getLevels");
-                renderInfo = object.getMethod("getRenderInfo", int.class);
                 objectInfo = Class.forName("zombie.iso.fboRenderChunk.FBORenderCell")
                         .getDeclaredMethod("calculateObjectRenderInfo", int.class, gridSquare, object);
                 objectInfo.setAccessible(true);
                 objectInfoHandle = MethodHandles.lookup().unreflect(objectInfo).asType(
                         MethodType.methodType(void.class, Object.class, int.class, Object.class, Object.class));
-                chunk = gridSquare.getMethod("getChunk");
-                Class<?> chunkType = Class.forName("zombie.iso.IsoChunk");
-                cutawayData = chunkType.getMethod("getCutawayDataForLevel", int.class);
-                shouldRenderSquare = Class.forName("zombie.iso.fboRenderChunk.FBORenderCutaways$ChunkLevelData")
-                        .getMethod("shouldRenderSquare", int.class, gridSquare);
                 square = cell.getMethod("getGridSquare", int.class, int.class, int.class);
-                level = gridSquare.getMethod("getZ");
                 squareHandle = MethodHandles.lookup().unreflect(square).asType(
                         MethodType.methodType(Object.class, Object.class, int.class, int.class, int.class));
                 shouldRenderHandle = MethodHandles.lookup().unreflect(shouldRender).asType(
                         MethodType.methodType(boolean.class, Object.class, int.class, Object.class));
                 forceSquareHandle = MethodHandles.lookup().unreflect(forceSquare).asType(
                         MethodType.methodType(boolean.class, Object.class, int.class, Object.class));
-                levelHandle = MethodHandles.lookup().unreflect(level).asType(
-                        MethodType.methodType(int.class, Object.class));
-                // Public reflected queries still need no repeated access checks.
-                // Keep their original Method slots for ABI verification and fixtures.
-                for (Method method : new Method[] {cutawaysInstance, shouldRender, chunk, cutawayData,
-                        shouldRenderSquare, forceSquare, objects, objectSquare, spriteGrid,
-                        gridLevels, objectInfo, renderInfo, square, level}) method.setAccessible(true);
             } catch (ReflectiveOperationException ex) {
                 throw new IllegalStateException("This game version has no compatible cutaway API", ex);
             }

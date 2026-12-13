@@ -19,19 +19,17 @@ public final class NativeWallCaps {
                 | (square.has(IsoFlagType.WindowW) ? 8 : 0);
         if (caps == 12) return caps;
         List<IsoObject> objects = square.getObjects();
-        if (objects.isEmpty()) return caps;
-        boolean northwest = square.has(IsoFlagType.WallNW);
-        boolean north = northwest || square.has(IsoFlagType.WallN) || square.has(IsoFlagType.DoorWallN);
-        boolean west = northwest || square.has(IsoFlagType.WallW) || square.has(IsoFlagType.DoorWallW);
         for (int i = 0; i < objects.size(); i++) {
             IsoObject object = objects.get(i);
             IsoSprite sprite = object == null ? null : object.sprite;
-            if (sprite != null) {
-                int add = (north && sprite.cutN ? 4 : 0) | (west && sprite.cutW ? 8 : 0);
-                if (add != 0 && !object.isWallSE()) {
-                    caps |= add;
-                    if (caps == 12) return caps;
-                }
+            // Floors and furniture without a cut face never need the five wall flags.
+            // A garage door may still supply a cap even on a square with no wall flags.
+            if (sprite != null && (sprite.cutN || sprite.cutW)) {
+                boolean nw = square.has(IsoFlagType.WallNW);
+                boolean north = sprite.cutN && (nw || square.has(IsoFlagType.WallN) || square.has(IsoFlagType.DoorWallN));
+                boolean west = sprite.cutW && (nw || square.has(IsoFlagType.WallW) || square.has(IsoFlagType.DoorWallW));
+                if ((north || west) && !object.isWallSE()) caps |= (north ? 4 : 0) | (west ? 8 : 0);
+                if (caps == 12) return caps;
             }
             // Ordinary sprites cannot be garage doors. Avoid their property hash
             // lookup while preserving Door/Thumpable's exact native predicate.

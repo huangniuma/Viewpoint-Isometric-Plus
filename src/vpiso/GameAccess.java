@@ -83,12 +83,18 @@ public final class GameAccess {
         } catch (ReflectiveOperationException e) { throw new IllegalStateException(owner + "." + name + Arrays.toString(signature), e); }
     }
 
+    private static final Object[] NO_ARGUMENTS = new Object[0];
+
+    public static Object call(String owner, String name, Object target) {
+        return call(owner, name, target, NONE, NO_ARGUMENTS);
+    }
+
     public static Object staticCall(String owner, String name) {
-        return call(owner, name, null, NONE);
+        return call(owner, name, null);
     }
 
     public static float coordinate(Object character, String method) {
-        return ((Number) call("zombie.iso.IsoMovingObject", method, character, new Class<?>[0])).floatValue();
+        return ((Number) call("zombie.iso.IsoMovingObject", method, character)).floatValue();
     }
 
     private GameAccess() {}

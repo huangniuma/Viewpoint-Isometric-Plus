@@ -28,9 +28,9 @@ public final class RetirementBudget {
     private static final ClassValue<Api> APIS = new ClassValue<>() {
         protected Api computeValue(Class<?> type) { return new Api(type); }
     };
-    public static Frame enter(Object drawer) {
+    static Frame enter(Frame frame) {
         Frame previous = SCOPE.get();
-        if (Main.compatible) SCOPE.set((Frame) GameAccess.field(drawer.getClass().getName(), "frame", drawer));
+        if (Main.compatible) SCOPE.set(frame);
         return previous;
     }
     public static void leave(Frame previous) {

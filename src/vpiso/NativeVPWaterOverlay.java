@@ -15,7 +15,6 @@ import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.*;
 import viewpoint.core.Frame;
 import viewpoint.platform.GlProgram;
-import viewpoint.platform.Pipeline;
 import viewpoint.platform.ShaderPacks;
 import viewpoint.render.FarRelief;
 import viewpoint.render.FrameContext;
@@ -232,7 +231,7 @@ public final class NativeVPWaterOverlay {
               GameAccess.call("viewpoint.render.WaveDrift","advance",null,
                     new Class<?>[]{double.class,float.class,float.class},(double)frame.scene.cloudTime,frame.scene.windX,frame.scene.windZ);
             GameAccess.call("viewpoint.render.WaveTile","draw",producer,new Class<?>[]{FrameContext.class},context);
-              waves=((Number)GameAccess.call("viewpoint.render.WaveTile","texture",producer,new Class<?>[0])).intValue();
+              waves=((Number)GameAccess.call("viewpoint.render.WaveTile","texture",producer)).intValue();
               if(waves==0) throw new IllegalStateException("VP wave producer returned no texture");
             }
             GL13.glActiveTexture(GL13.GL_TEXTURE0+2); GL11.glBindTexture(GL11.GL_TEXTURE_2D,tiles);
@@ -311,7 +310,7 @@ public final class NativeVPWaterOverlay {
             GL30.glBindVertexArray(vao);
             if(optics) GL11.glDrawArrays(GL11.GL_TRIANGLES,0,3);
             else for(int page=0;page<snapshot.pages.size();page++) {
-                int id=((Number)GameAccess.call("zombie.core.textures.TextureID","getID",snapshot.pages.get(page),new Class<?>[0])).intValue();
+                int id=((Number)GameAccess.call("zombie.core.textures.TextureID","getID",snapshot.pages.get(page))).intValue();
                 if(id<=0) continue;
                 bind(7,GL11.GL_TEXTURE_2D,id); program.setInt("nativePage",page+1);
                 Object filter=GameAccess.field("viewpoint.render.TextureFilter","SPRITES",null);
@@ -477,8 +476,8 @@ public final class NativeVPWaterOverlay {
                     System.arraycopy(depths,0,cornerDepth,at,4);
                     if(!ShaderPacks.active().pipeline.water) {
                         Object texture=waterTexture(square);
-                        if(texture!=null && (Boolean)GameAccess.call("zombie.core.textures.Texture","isReady",texture,new Class<?>[0])) {
-                            Object page=GameAccess.call("zombie.core.textures.Texture","getTextureId",texture,new Class<?>[0]);
+                        if(texture!=null && (Boolean)GameAccess.call("zombie.core.textures.Texture","isReady",texture)) {
+                            Object page=GameAccess.call("zombie.core.textures.Texture","getTextureId",texture);
                             if(page!=null) {
                                 Integer number=pageNumbers.get(page);
                                 if(number==null) { pages.add(page); number=pages.size(); pageNumbers.put(page,number); }
@@ -564,12 +563,12 @@ public final class NativeVPWaterOverlay {
             }
         }
         private static Object waterTexture(Object square) {
-            Object floor=GameAccess.call("zombie.iso.IsoGridSquare","getFloor",square,new Class<?>[0]);
+            Object floor=GameAccess.call("zombie.iso.IsoGridSquare","getFloor",square);
             Object sprite=null;
             if(floor!=null && (Boolean)GameAccess.call("zombie.iso.IsoObject","hasProperty",floor,
                     new Class<?>[]{GameAccess.type("zombie.iso.SpriteDetails.IsoFlagType")},
                     GameAccess.field("zombie.iso.SpriteDetails.IsoFlagType","water",null)))
-                sprite=GameAccess.call("zombie.iso.IsoObject","getSprite",floor,new Class<?>[0]);
+                sprite=GameAccess.call("zombie.iso.IsoObject","getSprite",floor);
             if(sprite==null) {
                 Object manager=GameAccess.field("zombie.iso.sprite.IsoSpriteManager","instance",null);
                 if(manager==null) return null;
@@ -579,7 +578,7 @@ public final class NativeVPWaterOverlay {
             }
             if(sprite==null) return null;
             Object dir=floor==null?GameAccess.field("zombie.iso.IsoDirections","N",null)
-                    :GameAccess.call("zombie.iso.IsoObject","getDir",floor,new Class<?>[0]);
+                    :GameAccess.call("zombie.iso.IsoObject","getDir",floor);
             return GameAccess.call("zombie.iso.sprite.IsoSprite","getTextureForCurrentFrame",sprite,
                     new Class<?>[]{GameAccess.type("zombie.iso.IsoDirections"),GameAccess.type("zombie.iso.IsoObject")},dir,floor);
         }

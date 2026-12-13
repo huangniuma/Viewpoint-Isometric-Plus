@@ -16,6 +16,8 @@ import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL21;
 import org.lwjgl.opengl.GL30;
+import org.lwjgl.opengl.GL32;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 /** Suppresses native fixed-shadow draws and removes known ground-shadow pixels from private atlases. */
 public final class NativeSpriteShadows {
@@ -42,13 +44,79 @@ public final class NativeSpriteShadows {
         Object source;
         volatile Object texture;
     }
-    private static final class Atlas {
-        volatile Object id;
+    private static final ConcurrentLinkedQueue<Atlas> PENDING = new ConcurrentLinkedQueue<>();
+    private static final class Atlas implements Runnable {
+        // Only the render thread owns GL resources. The game thread forwards pending jobs once per frame.
+        static int reserved;
+        static final int LIMIT=32*1024*1024;
+        Object id;
+        List<Object> sprites;
+        int buffer, bytes, gpu;
+        long fence;
+        boolean pending;
+
+        void add(List<Object> batch) {
+            if (sprites != null) { sprites.addAll(batch); return; }
+            sprites = batch;
+            run();
+        }
+        public void run() {
+            if (sprites == null) return;
+            Object source = sprites.get(0);
+            pending=false;
+            try {
+                Object result = create(source,sprites,this);
+                if(pending) { PENDING.offer(this);return; }
+                if (result != null) {
+                    id = result;
+                    for(Object item:sprites) COPIES.get(item).texture=wrapper(item,id);
+                    READY.incrementAndGet();
+                }
+            } catch(Throwable error) {
+                System.out.println("[VPISO] native sprite shadow atlas unavailable for "+name(source)+": "+error);
+            } finally {
+                if(!pending) { release();sprites=null; }
+            }
+        }
+        void release() {
+            if(fence!=0)GL32.glDeleteSync(fence);
+            if(buffer!=0)GL15.glDeleteBuffers(buffer);
+            reserved-=bytes;buffer=bytes=0;fence=0;
+        }
+        ByteBuffer read(int texture,int size) {
+            if(buffer!=0 && (gpu!=texture || bytes!=size)) release();
+            if(buffer==0 && size>=1024*1024 && size<=LIMIT-reserved) {
+                buffer=GL15.glGenBuffers();gpu=texture;bytes=size;reserved+=bytes;
+                GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER,buffer);
+                GL15.glBufferData(GL21.GL_PIXEL_PACK_BUFFER,size,GL15.GL_STREAM_READ);
+                if(GL15.glGetBufferParameteri(GL21.GL_PIXEL_PACK_BUFFER,GL15.GL_BUFFER_SIZE)==size) {
+                    GL11.glGetTexImage(GL11.GL_TEXTURE_2D,0,GL11.GL_RGBA,GL11.GL_UNSIGNED_BYTE,0L);
+                    fence=GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE,0);
+                    if(fence!=0) { pending=true;return null; }
+                }
+                release();GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER,0);
+            }
+            if(fence!=0) {
+                int status=GL32.glClientWaitSync(fence,GL32.GL_SYNC_FLUSH_COMMANDS_BIT,0);
+                if(status==GL32.GL_TIMEOUT_EXPIRED) { pending=true;return null; }
+                if(status==GL32.GL_WAIT_FAILED)release();
+            }
+            ByteBuffer pixels=BufferUtils.createByteBuffer(size);
+            if(buffer!=0) {
+                GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER,buffer);
+                GL15.glGetBufferSubData(GL21.GL_PIXEL_PACK_BUFFER,0,pixels);
+            } else GL11.glGetTexImage(GL11.GL_TEXTURE_2D,0,GL11.GL_RGBA,GL11.GL_UNSIGNED_BYTE,pixels);
+            return pixels;
+        }
     }
 
     /** Game thread, before the native cell begins baking its chunk textures. */
     public static void prepare(boolean enabled) {
         selected = enabled;
+        // Queue only the jobs present at the start, even if the context executes inline.
+        if(!PENDING.isEmpty()) for(int n=PENDING.size();n>0;n--) {
+            Atlas job=PENDING.poll();if(job==null)break;queue(job);
+        }
         int next = enabled ? READY.get() : 0;
         Object renderer = GameAccess.field(CELL, "instance", null);
         Object cell = GameAccess.field(CELL, "cell", renderer);
@@ -106,30 +174,12 @@ public final class NativeSpriteShadows {
         Copy copy = new Copy();
         copy.source = source;
         if (COPIES.putIfAbsent(source, copy) == null) {
-            Object sourceId=GameAccess.call(TEXTURE,"getTextureId",source,new Class<?>[0]);
-            Atlas fresh=new Atlas(),atlas=ATLASES.putIfAbsent(sourceId,fresh);
-            if(atlas==null) {
-                List<Object> siblings=siblings(source,sourceId);
-                queue(() -> {
-                    try {
-                        fresh.id=create(source,siblings);
-                        if(fresh.id!=null) {
-                            for(Object sibling:siblings) COPIES.get(sibling).texture=wrapper(sibling,fresh.id);
-                            READY.incrementAndGet();
-                        }
-                    } catch(Throwable error) {
-                        System.out.println("[VPISO] native sprite shadow atlas unavailable for "+name+": "+error);
-                    }
-                });
-            } else {
-                // A late texture wrapper can share the ready page without a second GPU atlas allocation.
-                Atlas shared=atlas;
-                queue(() -> {
-                    try {
-                        if(shared.id!=null) { copy.texture=wrapper(source,shared.id);READY.incrementAndGet(); }
-                    } catch(Throwable error) { System.out.println("[VPISO] native sprite shadow wrapper unavailable: "+error); }
-                });
-            }
+            Object sourceId=GameAccess.call(TEXTURE,"getTextureId",source);
+            Atlas fresh = new Atlas(), shared = ATLASES.putIfAbsent(sourceId, fresh);
+            if (shared == null) {
+                List<Object> batch = siblings(source, sourceId);
+                queue(() -> fresh.add(batch));
+            } else queue(() -> shared.add(new ArrayList<>(List.of(source))));
         }
         return source;
     }
@@ -160,7 +210,7 @@ public final class NativeSpriteShadows {
 
     private static String name(Object texture) {
         return NAMES.computeIfAbsent(texture, source -> {
-            String value = (String) GameAccess.call(TEXTURE, "getName", source, new Class<?>[0]);
+            String value = (String) GameAccess.call(TEXTURE, "getName", source);
             return value == null ? "" : value;
         });
     }
@@ -176,25 +226,36 @@ public final class NativeSpriteShadows {
         NativeShadowMasks.Mask mask=NativeShadowMasks.get(name);
         return firstRow(name,width,height)>=0 || mask!=null && mask.width()==width && mask.height()==height;
     }
-    private static List<Object> siblings(Object source,Object sourceId) {
-        Map<?,?> textures=(Map<?,?>)GameAccess.field("zombie.core.textures.TexturePackPage","subTextureMap",null);
-        List<Object> result=new ArrayList<>();result.add(source);
-        for(String name:NativeShadowMasks.names()) {
-            Object sibling=textures.get(name);
-            if(sibling==null||sibling==source||GameAccess.call(TEXTURE,"getTextureId",sibling,new Class<?>[0])!=sourceId)continue;
-            if(matches(name,integer(sibling,"getWidth"),integer(sibling,"getHeight"))) {
-                result.add(sibling);COPIES.putIfAbsent(sibling,new Copy());
-            }
-        }
-        // The manually checked small masks are deliberately below the general component-size cutoff.
-        for(String name:List.of("street_decoration_01_12","lighting_outdoor_01_16","lighting_outdoor_01_16_on")) {
-            Object sibling=textures.get(name);
-            if(sibling!=null && !result.contains(sibling) && GameAccess.call(TEXTURE,"getTextureId",sibling,new Class<?>[0])==sourceId
-                    && matches(name,integer(sibling,"getWidth"),integer(sibling,"getHeight"))) {
-                result.add(sibling);COPIES.putIfAbsent(sibling,new Copy());
+    private static List<Object> siblings(Object source, Object sourceId) {
+        Map<?,?> packed = (Map<?,?>) GameAccess.field("zombie.core.textures.TexturePackPage", "subTextureMap", null);
+        Map<?,?> loaded = (Map<?,?>) GameAccess.field(TEXTURE, "s_sharedTextureTable", null);
+        List<Object> result = new ArrayList<>(); result.add(source);
+        for (var names : List.of(NativeShadowMasks.names(), List.of("street_decoration_01_12",
+                "lighting_outdoor_01_16", "lighting_outdoor_01_16_on"))) {
+            for (String key : names) {
+                Object item = loaded.get(key);
+                if (item == null) item = packed.get(key);
+                if (item == null || item == source || GameAccess.call(TEXTURE,"getTextureId",item) != sourceId) continue;
+                if (key.equals(name(item)) && matches(key,integer(item,"getWidth"),integer(item,"getHeight"))
+                        && COPIES.putIfAbsent(item,new Copy()) == null) result.add(item);
             }
         }
         return result;
+    }
+
+    /** Ordered after all draws submitted by the outgoing world. Completed pages stay reusable. */
+    public static void endWorld() {
+        selected = false;
+        appliedCell = null;
+        if (ATLASES.isEmpty()) return;
+        queue(() -> {
+            PENDING.clear();
+            for (Atlas job : ATLASES.values()) if (job.sprites != null) {
+                for (Object item : job.sprites) COPIES.remove(item);
+                job.release();
+                job.sprites = null;
+            }
+        });
     }
 
     private static int firstRow(String name, int width, int height) {
@@ -228,7 +289,7 @@ public final class NativeSpriteShadows {
     }
 
     /** Render thread only. Keeping the atlas dimensions also keeps all native depth UVs intact. */
-    private static Object create(Object source, List<Object> siblings) throws Exception {
+    private static Object create(Object source, List<Object> siblings, Atlas job) throws Exception {
         int atlasWidth = integer(source, "getWidthHW"), atlasHeight = integer(source, "getHeightHW");
         int sourceId = integer(source, "getID");
         if (sourceId <= 0 || atlasWidth <= 0 || atlasHeight <= 0) return null;
@@ -248,31 +309,34 @@ public final class NativeSpriteShadows {
             int mag = GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER);
             int wrapS = GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S);
             int wrapT = GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T);
-            ByteBuffer pixels = BufferUtils.createByteBuffer(Math.multiplyExact(Math.multiplyExact(atlasWidth, atlasHeight), 4));
-            GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
+            // Read the published copy on a later batch so overlaps cannot restore earlier shadows.
+            int readId = job.id == null ? sourceId : ((Number) GameAccess.call(ID,"getID",job.id)).intValue();
+            if (readId <= 0 || job.id != null && readId == sourceId) throw new IllegalStateException("Invalid private atlas");
+            if (job.id != null) GL11.glBindTexture(GL11.GL_TEXTURE_2D,readId);
+            ByteBuffer pixels=job.read(readId,Math.multiplyExact(Math.multiplyExact(atlasWidth,atlasHeight),4));
+            if(pixels==null)return null;
             int changed=0;
             for(Object sibling:siblings) {
                 int left=Math.round(number(sibling,"xStart")*atlasWidth),top=Math.round(number(sibling,"yStart")*atlasHeight);
                 int width=integer(sibling,"getWidth"),height=integer(sibling,"getHeight");
                 if(left<0||top<0||left+width>atlasWidth||top+height>atlasHeight)continue;
-                String name=(String)GameAccess.call(TEXTURE,"getName",sibling,new Class<?>[0]);
+                String name=(String)GameAccess.call(TEXTURE,"getName",sibling);
                 changed+=mask(name,width,height,pixels,atlasWidth,left,top);
             }
-            if(changed==0)return null;
-            Object id = GameAccess.type(ID).getConstructor(int.class, int.class, ByteBuffer.class)
-                    .newInstance(atlasWidth, atlasHeight, pixels);
-            int clonedId = ((Number) GameAccess.call(ID, "getID", id, new Class<?>[0])).intValue();
+            if(changed==0)return job.id;
+            // Native flag 16 allocates empty storage on this render thread, without a CPU copy or compression.
+            Object id = job.id != null ? job.id : GameAccess.type(ID).getConstructor(int.class,int.class,int.class,int.class,int.class)
+                    .newInstance(atlasWidth,atlasHeight,16,GL11.GL_RGBA,GL11.GL_RGBA8);
+            int clonedId = ((Number) GameAccess.call(ID,"getID",id)).intValue();
+            if (clonedId <= 0 || clonedId == sourceId) throw new IllegalStateException("Missing private shadow atlas");
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, clonedId);
-            // TextureID's buffer constructor otherwise follows the global lossy-compression option.
-            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, atlasWidth, atlasHeight, 0,
-                    GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
-            GameAccess.set(ID, "internalFormat", id, GL11.GL_RGBA8);
+            GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D,0,0,0,atlasWidth,atlasHeight,GL11.GL_RGBA,GL11.GL_UNSIGNED_BYTE,pixels);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, min);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, mag);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, wrapS);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, wrapT);
             if (min != GL11.GL_NEAREST && min != GL11.GL_LINEAR) GL30.glGenerateMipmap(GL11.GL_TEXTURE_2D);
-            Object sourceData = GameAccess.call(TEXTURE, "getTextureId", source, new Class<?>[0]);
+            Object sourceData = GameAccess.call(TEXTURE, "getTextureId", source);
             GameAccess.set(ID, "flags", id, GameAccess.field(ID, "flags", sourceData));
             GameAccess.set(ID, "glMinFilter", id, min); GameAccess.set(ID, "glMagFilter", id, mag);
             return id;
@@ -285,7 +349,7 @@ public final class NativeSpriteShadows {
     }
 
     private static Object wrapper(Object source,Object id) throws Exception {
-        String name=(String)GameAccess.call(TEXTURE,"getName",source,new Class<?>[0]);
+        String name=(String)GameAccess.call(TEXTURE,"getName",source);
         Object result=GameAccess.type(TEXTURE).getConstructor(GameAccess.type(ID),String.class).newInstance(id,name);
         for(String field:new String[]{"name","width","height","widthOrig","heightOrig","realWidth","realHeight",
                 "offsetX","offsetY","xStart","yStart","xEnd","yEnd","flip","bindAlways","solid","mask",
@@ -299,7 +363,7 @@ public final class NativeSpriteShadows {
     }
 
     private static int integer(Object texture, String method) {
-        return ((Number) GameAccess.call(TEXTURE, method, texture, new Class<?>[0])).intValue();
+        return ((Number) GameAccess.call(TEXTURE, method, texture)).intValue();
     }
     private static float number(Object texture, String field) { return ((Number) GameAccess.field(TEXTURE, field, texture)).floatValue(); }
     private NativeSpriteShadows() {}

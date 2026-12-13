@@ -17,9 +17,9 @@ public final class NativeTreeSources {
     private static List<Object> records(Object batch) {return (List<Object>)GameAccess.field(BATCH,"trees",batch);}
     public static void captured(Object batch,int start,zombie.iso.IsoObject object) {
         if(batch==null || batch()!=batch)return;
-        Object square=GameAccess.call("zombie.iso.IsoObject","getSquare",object,new Class<?>[0]);
+        Object square=GameAccess.call("zombie.iso.IsoObject","getSquare",object);
         if(square==null)return;
-        int index=((List<?>)GameAccess.call("zombie.iso.IsoGridSquare","getObjects",square,new Class<?>[0])).indexOf(object);
+        int index=((List<?>)GameAccess.call("zombie.iso.IsoGridSquare","getObjects",square)).indexOf(object);
         float[] key=NativeSource.ownerKey((int)number("zombie.iso.IsoGridSquare","x",square),
                 (int)number("zombie.iso.IsoGridSquare","y",square),(int)number("zombie.iso.IsoGridSquare","z",square),index);
         List<Object> records=records(batch);

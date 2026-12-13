@@ -1,0 +1,4 @@
+{
+  "name": "Viewpoint 等距 3D",
+  "description": "独立启用 3D 模型与旋转视角，保留 Viewpoint 基础光照、天气和积雪。需要增强光影时同时启用「Viewpoint 等距增强」，并在设置里打开 3D 模型。"
+}

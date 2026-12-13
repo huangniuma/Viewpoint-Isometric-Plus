@@ -32,7 +32,7 @@ public final class NativeObjectClick {
                 || !ClientSession.currentObject(pressed))) reset();
         if (pressed != null) {
             click.tile = pressed;
-            click.square = (IsoGridSquare) GameAccess.call("zombie.iso.IsoObject", "getSquare", pressed, new Class<?>[0]);
+            click.square = (IsoGridSquare) GameAccess.call("zombie.iso.IsoObject", "getSquare", pressed);
             click.x = x; click.y = y; click.lx = click.ly = 0;
             click.width = click.height = 1; click.scaleX = click.scaleY = 1f;
             click.flip = false; click.score = 0; click.z = click.square.getZ();

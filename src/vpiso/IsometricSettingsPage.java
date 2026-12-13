@@ -16,14 +16,16 @@ public final class IsometricSettingsPage {
     private static final String[] PLACES = { IsometricControls.PLACE, IsometricControls.CAMERA,
             IsometricControls.SHADOWS, IsometricControls.COLOR, IsometricControls.ENVIRONMENT };
 
+    private static final int[] VISIBLE = !Main.models() ? new int[]{0, 2, 3, 4, 5}
+            : !Main.lighting() ? new int[]{0, 1, 5} : new int[]{0, 1, 2, 3, 4, 5};
+
     public static void open() {
         GameAccess.set(PAGES, "shown", null, IsometricText.localize(IsometricControls.PAGE));
         GameAccess.set(PAGES, "minimized", null, false);
     }
 
     public static boolean ours(Object candidate) {
-        return candidate != null && ((List<?>) GameAccess.call(PAGES + "$Page", "tabs", candidate,
-                new Class<?>[0])).contains(IsometricControls.PAGE);
+        return candidate != null && ((List<?>) GameAccess.call(PAGES + "$Page", "tabs", candidate)).contains(IsometricControls.PAGE);
     }
 
     public static void localizePage(List<Object> pages) {
@@ -62,25 +64,28 @@ public final class IsometricSettingsPage {
     public static void draw(Map<?, ?> settings, float width) {
         boolean pushed = IsometricText.pushFont();
         try {
-            String[] labels = java.util.Arrays.stream(TABS).map(IsometricText::localize).toArray(String[]::new);
+            String[] labels = java.util.Arrays.stream(VISIBLE).mapToObj(i -> IsometricText.localize(TABS[i])).toArray(String[]::new);
             selectedTab = (Integer) GameAccess.call(WIDGETS, "pages", null,
                     new Class<?>[] { String.class, String[].class, int.class }, "vpiso-settings-tabs", labels, selectedTab);
             ImGui.spacing();
-            String place = selectedTab < PLACES.length ? PLACES[selectedTab] : IsometricControls.PAGE + "/About";
+            int tab = VISIBLE[selectedTab];
+            String place = tab < PLACES.length ? PLACES[tab] : IsometricControls.PAGE + "/About";
             GameAccess.call(WIDGETS, "beginCard", null, new Class<?>[] { String.class, String.class, float.class },
                     place, "", width);
             try {
-                if (selectedTab == 0) {
-                    ImGui.textUnformatted(IsometricText.localize(IsometricControls.PAGE));
+                if (tab == 0) {
+                    ImGui.textUnformatted(IsometricText.localize("Selected mode") + "  /  " + IsometricText.localize(IsometricControls.selectedMode()));
                     ImGui.spacing();
                     ImGui.textWrapped(IsometricText.localize(IsometricBridge.status()));
-                    ImGui.textWrapped(IsometricText.localize(IsometricBridge.shadowStatus()));
-                    ImGui.textWrapped(IsometricText.localize("Select a supported pack in VP Graphics. If shadows are unavailable, check the reason above or use Enable compatible graphics below."));
+                    if (Main.lighting()) ImGui.textWrapped(IsometricText.localize(IsometricBridge.shadowStatus()));
+                    if (Main.lighting()) ImGui.textWrapped(IsometricText.localize("Select a supported pack in VP Graphics. If shadows are unavailable, check the reason above or use Enable compatible graphics below."));
                     ImGui.separator();
                 }
-                if (selectedTab == 2)
+                if (tab >= 2 && tab <= 4 && !IsometricControls.lightingEnabled())
+                    ImGui.textWrapped(IsometricText.localize("Effects are off. Changes here apply when you turn effects back on in General."));
+                else if (tab == 2)
                     ImGui.textWrapped(IsometricText.localize(IsometricBridge.shadowStatus()));
-                if (selectedTab < PLACES.length) {
+                if (tab < PLACES.length) {
                     float inner = (Float) GameAccess.staticCall(WIDGETS, "inner");
                     List<?> controls = settings.get(place) instanceof List<?> values ? values : List.of();
                     GameAccess.call("viewpoint.platform.SettingsWindow", "body", null,
@@ -91,7 +96,7 @@ public final class IsometricSettingsPage {
                     ImGui.spacing();
                     ImGui.textUnformatted(IsometricText.localize("Authors: Hesin, GPT6"));
                     ImGui.textWrapped(IsometricText.localize("Original isometric view with independent effects and optional Viewpoint 3D models."));
-                    ImGui.textWrapped(IsometricText.localize("Requires Project Zomboid 42.22.2, Viewpoint 0.1.7 and ZombieBuddy 2.3.0."));
+                    ImGui.textWrapped(IsometricText.localize("Requires Project Zomboid 42.22.2, Viewpoint 0.1.7 and ZombieBuddy 2.3.4."));
                     ImGui.textWrapped(IsometricText.localize("Changes are saved automatically. The master switch turns all isometric enhancements on or off."));
                 }
             } finally {
@@ -126,7 +131,7 @@ public final class IsometricSettingsPage {
             ImGui.setCursorScreenPos(x + width - pad - button, y + (height - button) / 2f);
             Class<?> icon = GameAccess.type("viewpoint.platform.Icons$Icon");
             Object bind = GameAccess.field("viewpoint.platform.Keys", "SETTINGS", null);
-            String key = (String) GameAccess.call("viewpoint.platform.KeyBind", "windowText", bind, new Class<?>[0]);
+            String key = (String) GameAccess.call("viewpoint.platform.KeyBind", "windowText", bind);
             if ((Boolean) GameAccess.call("viewpoint.platform.Icons", "button", null,
                     new Class<?>[] { String.class, icon, float.class, String.class }, "##close",
                     GameAccess.field(icon.getName(), "CLOSE", null), button, IsometricText.localize("Close") + " (" + key + ")"))

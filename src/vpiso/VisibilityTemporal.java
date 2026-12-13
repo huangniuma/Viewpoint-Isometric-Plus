@@ -86,7 +86,7 @@ public final class VisibilityTemporal {
             GL11.glColorMask(true,true,true,true);
             mesh.use();uniforms(mesh,context);
             mesh.set("uAlphaRange",.85f,2f);
-            mesh.setInt("uAlphaHash",(Boolean)GameAccess.call("viewpoint.render.FrameContext","plantsHashed",context,new Class<?>[0])?1:0);
+            mesh.setInt("uAlphaHash",(Boolean)GameAccess.call("viewpoint.render.FrameContext","plantsHashed",context)?1:0);
             mesh.set("uSkyLevel",context.scene.skyR,context.scene.skyG,context.scene.skyB);
             GameAccess.call("viewpoint.render.SurfacePass","glass",null,new Class<?>[]{GlProgram.class,SceneData.class},mesh,context.scene);
             GameAccess.call("viewpoint.render.Meshes","drawPlanned",null,
@@ -115,8 +115,8 @@ public final class VisibilityTemporal {
     private static void uniforms(GlProgram program,FrameContext context) {
         program.set("uViewProjection",context.viewProjection);
         program.set("uEye",context.eyeX,context.eyeY,context.eyeZ);
-        program.set("uFadeNoise",((Number)GameAccess.call("viewpoint.render.FrameContext","fadeNoise",context,new Class<?>[0])).floatValue());
-        program.set("uAlphaHashShift",((Number)GameAccess.call("viewpoint.render.FrameContext","alphaHashShift",context,new Class<?>[0])).floatValue());
+        program.set("uFadeNoise",((Number)GameAccess.call("viewpoint.render.FrameContext","fadeNoise",context)).floatValue());
+        program.set("uAlphaHashShift",((Number)GameAccess.call("viewpoint.render.FrameContext","alphaHashShift",context)).floatValue());
         GameAccess.call("viewpoint.render.CameraClear","apply",null,new Class<?>[]{GlProgram.class},program);
     }
 

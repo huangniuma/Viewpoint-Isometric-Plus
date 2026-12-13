@@ -14,7 +14,6 @@ public final class RotationWater {
     private static final String WATER = "zombie.iso.IsoWater";
     private static final String DATA = "zombie.iso.IsoWater$RenderData";
     private static final String SQUARE = "zombie.iso.IsoGridSquare";
-    private static final Class<?>[] NONE = new Class<?>[0];
     private static final Map<Object, List<Batch>> BATCHES = new IdentityHashMap<>();
     private static final ThreadLocal<Batch> DRAWING = new ThreadLocal<>();
     private static final Pattern ENTRY = Pattern.compile("mainImage\\(\\s*gl_FragColor\\s*,\\s*vec2\\(\\s*gl_FragCoord\\.x\\s*/\\s*WViewport\\.z\\s*,\\s*1\\.0\\s*-\\s*gl_FragCoord\\.y\\s*/\\s*WViewport\\.w\\s*\\)\\s*\\)\\s*;");
@@ -62,7 +61,7 @@ public final class RotationWater {
             double x = number(GameAccess.field(SQUARE, "x", original));
             double y = number(GameAccess.field(SQUARE, "y", original));
             double z = number(GameAccess.field(SQUARE, "z", original));
-            Object geometry = GameAccess.call(SQUARE, "getWater", original, NONE);
+            Object geometry = GameAccess.call(SQUARE, "getWater", original);
             float[] geometryX = (float[]) GameAccess.field("zombie.iso.IsoWaterGeometry", "x", geometry);
             float[] geometryY = (float[]) GameAccess.field("zombie.iso.IsoWaterGeometry", "y", geometry);
             double bx = nativeScreen("XToScreen", (float)x, (float)y, (float)z);
@@ -109,7 +108,7 @@ public final class RotationWater {
     public static Object enter(int player, int start, boolean shore) {
         Batch previous = DRAWING.get(), next = null;
         Object sprites = GameAccess.field("zombie.core.SpriteRenderer", "instance", null);
-        int state = ((Number) GameAccess.call("zombie.core.SpriteRenderer", "getRenderStateIndex", sprites, NONE)).intValue();
+        int state = ((Number) GameAccess.call("zombie.core.SpriteRenderer", "getRenderStateIndex", sprites)).intValue();
         Object water = GameAccess.staticCall(WATER, "getInstance");
         Object data = ((Object[][]) GameAccess.field(WATER, shore ? "renderDataShore" : "renderData", water))[state][player];
         synchronized (BATCHES) {

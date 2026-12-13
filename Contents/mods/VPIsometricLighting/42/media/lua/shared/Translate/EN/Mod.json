@@ -1,4 +1,4 @@
 {
   "name": "Viewpoint Isometric Plus",
-  "description": "0.2.51: Avoids ordinary mesh submissions outside each actual sun/moon shadow projection, retaining offscreen casters, actors and vegetation. Preserves shadow quality and update timing. Authors: Hesin, GPT6."
+  "description": "Dynamic shadows, color, water, grass, snow and tracks in the original isometric view. Enable Viewpoint Isometric 3D as well for models."
 }

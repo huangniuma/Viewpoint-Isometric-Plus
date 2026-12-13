@@ -12,7 +12,6 @@ import viewpoint.render.SceneData;
 /** VP's existing lamp maps and captured light field, without its world colour pass. */
 public final class NativeLampShadows {
     private static final String LAMPS="viewpoint.render.LampShadows", NEAR="viewpoint.render.NearLight";
-    private static final Class<?>[] NONE={};
     private static final FrameContext context=new FrameContext();
     private static final Pattern INCLUDE=Pattern.compile("^\\s*#include\\s+\"([^\"]+)\"\\s*$");
     private static final int[] UNITS={5,49,110,111,152};
@@ -47,7 +46,7 @@ public final class NativeLampShadows {
             GameAccess.call(NEAR,"update",near,new Class<?>[]{SceneData.class},value);
             GameAccess.call("viewpoint.render.FloorPlan","update",plan,
                     new Class<?>[]{GameAccess.type("viewpoint.render.PlanSnapshot")},value.floorPlan);
-            GameAccess.call("viewpoint.render.FloorPlan","bind",plan,NONE);
+            GameAccess.call("viewpoint.render.FloorPlan","bind",plan);
             GlProgram fieldProgram=(GlProgram)GameAccess.field("viewpoint.render.LampFields","program",fields);
             fieldProgram.use();origin(fieldProgram,value);
             GameAccess.call("viewpoint.render.LampFields","draw",fields,new Class<?>[]{SceneData.class},value);
@@ -71,7 +70,7 @@ public final class NativeLampShadows {
         GameAccess.call(LAMPS,"uniforms",lamps,new Class<?>[]{GlProgram.class,SceneData.class},program,scene);
         GameAccess.call(NEAR,"uniforms",near,new Class<?>[]{GlProgram.class},program);
         GameAccess.call(LAMPS,"bind",lamps,new Class<?>[]{boolean.class},true);
-        GameAccess.call("viewpoint.render.LampFields","bind",fields,NONE);
+        GameAccess.call("viewpoint.render.LampFields","bind",fields);
         program.sampler("uLampShadow",49);program.sampler("uLampFields",111);
         for(int unit:UNITS)GL33.glBindSampler(unit,0);
         GL13.glActiveTexture(GL13.GL_TEXTURE0);

@@ -10,13 +10,13 @@ public final class NativeWater {
     private static final String SQUARE = "zombie.iso.IsoGridSquare";
     private static final String CHUNK = "zombie.iso.IsoChunk";
     private static final String LEVELS = "zombie.iso.fboRenderChunk.FBORenderLevels";
-    private static final Class<?>[] NONE = new Class<?>[0], INT = { int.class };
+    private static final Class<?>[] INT = { int.class };
     private static final Class<?>[] PLAYER_SQUARE = { int.class, GameAccess.type(SQUARE) };
     private static boolean announced;
 
     public static boolean available() {
         Object water = GameAccess.staticCall(WATER, "getInstance");
-        return (Boolean) GameAccess.call(WATER, "getShaderEnable", water, NONE)
+        return (Boolean) GameAccess.call(WATER, "getShaderEnable", water)
                 && GameAccess.field(WATER, "effect", water) != null;
     }
 
@@ -45,13 +45,13 @@ public final class NativeWater {
         if (!bodyEnabled && !shoreEnabled) return;
 
         Object sprites = GameAccess.field("zombie.core.SpriteRenderer", "instance", null);
-        int index = ((Number) GameAccess.call("zombie.core.SpriteRenderer", "getMainStateIndex", sprites, NONE)).intValue();
+        int index = ((Number) GameAccess.call("zombie.core.SpriteRenderer", "getMainStateIndex", sprites)).intValue();
         Object state = ((Object[]) GameAccess.field("zombie.iso.fboRenderChunk.FBORenderCell", "perPlayerData", renderer))[player];
         List<?> chunks = (List<?>) GameAccess.field(state.getClass().getName(), "onScreenChunks", state);
         int maxLevel = 0;
         for (Object chunk : chunks) maxLevel = Math.max(maxLevel, integer(CHUNK, "maxLevel", chunk));
         ArrayList<Object> body = new ArrayList<>(), shore = new ArrayList<>();
-        GameAccess.call(WATER, "clearThreadData", water, NONE);
+        GameAccess.call(WATER, "clearThreadData", water);
         int bodyCount = 0, shoreCount = 0;
         for (int z = 0; z <= maxLevel; z++) {
             body.clear(); shore.clear();
@@ -67,16 +67,16 @@ public final class NativeWater {
                 String cutawayType = cutaway.getClass().getName();
                 for (Object square : squares) {
                     if (square == null) continue;
-                    Object geometry = GameAccess.call(SQUARE, "getWater", square, NONE);
-                    if (geometry == null || !(Boolean) GameAccess.call("zombie.iso.IsoWaterGeometry", "isValid", geometry, NONE)) continue;
+                    Object geometry = GameAccess.call(SQUARE, "getWater", square);
+                    if (geometry == null || !(Boolean) GameAccess.call("zombie.iso.IsoWaterGeometry", "isValid", geometry)) continue;
                     if (integer(SQUARE, "z", square) != z
                             || !(Boolean) GameAccess.call(cutawayType, "shouldRenderSquare", cutaway, PLAYER_SQUARE, player, square)
-                            || !(Boolean) GameAccess.call(SQUARE, "IsOnScreen", square, NONE)) continue;
-                    boolean isShore = (Boolean) GameAccess.call("zombie.iso.IsoWaterGeometry", "isbShore", geometry, NONE);
+                            || !(Boolean) GameAccess.call(SQUARE, "IsOnScreen", square)) continue;
+                    boolean isShore = (Boolean) GameAccess.call("zombie.iso.IsoWaterGeometry", "isbShore", geometry);
                     if (isShore) {
                         if (shoreEnabled) shore.add(square);
                     } else if (bodyEnabled) {
-                        Object floor = GameAccess.call(SQUARE, "getFloor", square, NONE);
+                        Object floor = GameAccess.call(SQUARE, "getFloor", square);
                         if (floor != null) {
                             Object info = GameAccess.call("zombie.iso.IsoObject", "getRenderInfo", floor, INT, player);
                             Object floorLayer = GameAccess.field(info.getClass().getName(), "layer", info);
@@ -114,7 +114,7 @@ public final class NativeWater {
 
     private static boolean option(Object owner, String field) {
         Object option = GameAccess.field(owner.getClass().getName(), field, owner);
-        return (Boolean) GameAccess.call("zombie.debug.BooleanDebugOption", "getValue", option, NONE);
+        return (Boolean) GameAccess.call("zombie.debug.BooleanDebugOption", "getValue", option);
     }
     private static int integer(String owner, String field, Object value) {
         return ((Number) GameAccess.field(owner, field, value)).intValue();

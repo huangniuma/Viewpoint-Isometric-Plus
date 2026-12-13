@@ -73,7 +73,7 @@ public final class NativeVision {
         Object debug=GameAccess.field("zombie.debug.DebugOptions","instance",null);
         Object fbo=GameAccess.field("zombie.debug.DebugOptions","fboRenderChunk",debug);
         Object option=GameAccess.field("zombie.iso.fboRenderChunk.FBORenderDebugOptions","renderVisionPolygon",fbo);
-        enabled=(Boolean)GameAccess.call("zombie.debug.BooleanDebugOption","getValue",option,new Class<?>[0]);
+        enabled=(Boolean)GameAccess.call("zombie.debug.BooleanDebugOption","getValue",option);
         int sx=(int)Math.floor(frame.camX),sy=(int)Math.floor(frame.camY);
         depth[0]=sample(sx,sy,frame.camX,frame.camY,frame.camZ);
         depth[1]=sample(sx,sy,frame.camX+1,frame.camY,frame.camZ)-depth[0];

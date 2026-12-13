@@ -14,7 +14,7 @@ import zombie.core.textures.TextureDraw;
 /** Frame-owned native inputs; Viewpoint retains generation, HUD composition and presentation. */
 public final class IsometricFrameGeneration {
     private static final String PASS="viewpoint.render.FrameGenPass";
-    private static final Class<?>[] NONE=new Class<?>[0], INTS={int.class,int.class,int.class,int.class};
+    private static final Class<?>[] INTS={int.class,int.class,int.class,int.class};
     private static final NativeDrawer[] DRAWERS={new NativeDrawer(),new NativeDrawer(),new NativeDrawer()};
     private static final Hudless HUDLESS=new Hudless();
     private static Object nativePass,producer;
@@ -119,7 +119,7 @@ public final class IsometricFrameGeneration {
 
     private static void clear(Object pass) {
         lastReadyNanos=0;
-        GameAccess.call(PASS,"release",pass,NONE);
+        GameAccess.call(PASS,"release",pass);
         GameAccess.set(PASS,"drawn",pass,false);GameAccess.set(PASS,"copied",pass,false);
     }
 
@@ -131,10 +131,10 @@ public final class IsometricFrameGeneration {
         }
         producer(nativePass,2);
         GameAccess.set(PASS,"drawn",nativePass,false);GameAccess.set(PASS,"copied",nativePass,false);
-        if(!(Boolean)GameAccess.call(PASS,"runs",nativePass,NONE))return;
+        if(!(Boolean)GameAccess.call(PASS,"runs",nativePass))return;
         GL11.glGetIntegerv(GL11.GL_VIEWPORT,viewport);
         if(viewport[2]<=0 || viewport[3]<=0 || GL11.glGetInteger(GL11.GL_DEPTH_BITS)==0) {clear(nativePass);history=false;return;}
-        int[] screen=(int[])GameAccess.call(PASS,"screenSize",nativePass,NONE);
+        int[] screen=(int[])GameAccess.call(PASS,"screenSize",nativePass);
         if(screen[0]<=0 || screen[1]<=0)return;
         int output=GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         GameAccess.call(PASS,"fit",nativePass,INTS,screen[0],screen[1],viewport[2],viewport[3]);

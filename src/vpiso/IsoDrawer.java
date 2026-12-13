@@ -6,8 +6,6 @@ import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 import viewpoint.core.Frame;
-import viewpoint.models.Characters;
-import viewpoint.models.Corpses;
 import viewpoint.models.Models;
 import viewpoint.render.Retirement;
 import viewpoint.render.CameraClear;
@@ -33,6 +31,12 @@ public final class IsoDrawer extends TextureDraw.GenericDrawer {
     IsoDrawer(Frame frame) { this.frame = frame; }
 
     @Override public void render() {
+        Frame previous = RetirementBudget.enter(frame);
+        try { drawFrame(); }
+        finally { RetirementBudget.leave(previous); }
+    }
+
+    private void drawFrame() {
         int program = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
         int drawFbo = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         int readFbo = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
@@ -108,8 +112,6 @@ public final class IsoDrawer extends TextureDraw.GenericDrawer {
 
     @Override public void postRender() {
         nativeTrees.release();
-        Characters.release(frame);
-        Corpses.release(frame);
-        Models.release(frame);
+        IsometricBridge.release(frame);
     }
 }

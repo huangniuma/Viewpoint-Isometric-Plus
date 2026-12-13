@@ -14,7 +14,6 @@ import zombie.core.textures.TextureID;
 
 /** Cached caster ranges. Colour, receiving geometry and shared VP meshes remain intact. */
 public final class LightweightShadows {
-    private static final Class<?>[] NONE = {};
     private static final int[] EMPTY = {};
     private static final String COOKER = "viewpoint.world.Cook$Cooker";
     private static final String OP = "viewpoint.world.Recipe$Op";
@@ -33,9 +32,9 @@ public final class LightweightShadows {
         if (object == null) return false;
         if (GameAccess.type("zombie.iso.objects.IsoDoor").isInstance(object)
                 || GameAccess.type("zombie.iso.objects.IsoWindow").isInstance(object)) return true;
-        Object sprite = GameAccess.call("zombie.iso.IsoObject", "getSprite", object, NONE);
+        Object sprite = GameAccess.call("zombie.iso.IsoObject", "getSprite", object);
         if (sprite == null) return false;
-        String type = String.valueOf(GameAccess.call("zombie.iso.sprite.IsoSprite", "getType", sprite, NONE));
+        String type = String.valueOf(GameAccess.call("zombie.iso.sprite.IsoSprite", "getType", sprite));
         return buildingType(type) || (Boolean) GameAccess.field("zombie.iso.sprite.IsoSprite", "solidfloor", sprite);
     }
 

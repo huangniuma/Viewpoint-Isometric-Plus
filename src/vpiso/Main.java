@@ -1,8 +1,38 @@
 package vpiso;
 
 public final class Main {
-    public static final String VERSION = "0.2.51";
-    public static boolean compatible;
+    public static final String VERSION = "0.3.0";
+    public static volatile boolean compatible;
+    private static volatile int modules;
+    private static boolean started, fixed;
+    static synchronized void freeze() { fixed = true; }
+    static boolean lighting() { return (modules & 1) != 0; }
+    static boolean models() { return (modules & 2) != 0; }
+
+    // ZombieBuddy appends each approved JAR to the system loader before calling its Main.
+    // Its automatic scan covers only the exact entry package. Register our common package once.
+    public static synchronized void install(String version, int module) {
+        if (!VERSION.equals(version) || (module != 1 && module != 2)) {
+            started = true;
+            compatible = false;
+            modules = 0;
+            System.err.println("[VPISO] Module mismatch. Update both modules together and restart.");
+            return;
+        }
+        if (fixed && (modules & module) == 0) {
+            System.err.println("[VPISO] Mod list changed after settings initialization. Restart the game.");
+            return;
+        }
+        if (!started) {
+            started = true;
+            main(null);
+            if (!compatible) return;
+            compatible = false;
+            me.zed_0xff.zombie_buddy.PatchEngine.applyPatches("vpiso", null);
+            compatible = true;
+        }
+        if (compatible) modules |= module;
+    }
     public static void main(String[] args) {
         try {
             var resource = ClassLoader.getSystemResource("viewpoint/FP.class");
@@ -18,7 +48,7 @@ public final class Main {
             String hash = java.util.HexFormat.of().formatHex(digest.digest());
             compatible = hash.equals("8d0d5a73227d3ba0724cab076f621435ebaed8ed2c73bfaf7d32a90b0a249e1f");
             System.out.println(compatible
-                ? "[VPISO] Viewpoint Isometric Plus 0.2.51 ready for Viewpoint 0.1.7; activation: game mod list; settings: Options > Viewpoint Isometric Plus."
+                ? "[VPISO] Viewpoint Isometric Plus " + VERSION + " / Viewpoint 0.1.7 verified."
                 : "[VPISO] inactive: unsupported Viewpoint.jar SHA-256 " + hash);
         } catch (Exception error) {
             System.out.println("[VPISO] inactive: " + error);

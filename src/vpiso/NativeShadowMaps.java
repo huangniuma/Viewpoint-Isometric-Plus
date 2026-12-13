@@ -11,7 +11,6 @@ import viewpoint.render.WorldRenderer;
 
 /** Generates VP's actual sun/moon maps without drawing its world color or postprocessing. */
 public final class NativeShadowMaps {
-    private static final Class<?>[] NONE = new Class<?>[0];
     private static final Class<?>[] SCENE = { SceneData.class };
     private static Object shadows;
     private static int count;
@@ -34,7 +33,7 @@ public final class NativeShadowMaps {
         if (basisOwner == pass && basisGrid == grid && basisLevels == levels
                 && java.util.Arrays.equals(basisBands, bands) && basisLightweight == lightweight) return;
         Object layers = GameAccess.field("viewpoint.render.ShadowPass", "layers", pass);
-        GameAccess.call("viewpoint.render.CascadeLayers", "release", layers, new Class<?>[0]);
+        GameAccess.call("viewpoint.render.CascadeLayers", "release", layers);
         java.util.Arrays.fill((boolean[]) GameAccess.field("viewpoint.render.ShadowPass", "valid", pass), false);
         basisOwner = pass; basisGrid = grid; basisLevels = levels;
         basisLightweight = lightweight;
@@ -85,7 +84,7 @@ public final class NativeShadowMaps {
                     new Class<?>[] { SceneData.class, long.class, float.class, float.class, float.class, float.class },
                     scene, frame == null ? 0L : frame.number, 1f, 0f, 0f, 0f);
             Object far = GameAccess.field("viewpoint.render.ShadowPass", "farMaps", shadows);
-            GameAccess.call("viewpoint.render.FarShadow", "off", far, NONE);
+            GameAccess.call("viewpoint.render.FarShadow", "off", far);
             int side = Math.max(256, Math.min(16384, resolution));
             int layers = Math.max(1, Math.min(3, cascades));
             GameAccess.call("viewpoint.render.ShadowPass", "resize", shadows,
@@ -107,7 +106,7 @@ public final class NativeShadowMaps {
             return count>0 || lamps || spots;
         } finally {
             try {
-                GameAccess.call("viewpoint.render.ModelPass", "endFrame", models, NONE);
+                GameAccess.call("viewpoint.render.ModelPass", "endFrame", models);
             } finally {
                 GlDebug.pop();
                 GlDebug.listen(listening);

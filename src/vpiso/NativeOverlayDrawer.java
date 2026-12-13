@@ -33,12 +33,18 @@ public final class NativeOverlayDrawer extends TextureDraw.GenericDrawer {
     public NativeOverlayDrawer(Frame frame) { this.frame = frame; }
 
     @Override public void render() {
+        Frame previous = RetirementBudget.enter(frame);
+        try { drawFrame(); }
+        finally { RetirementBudget.leave(previous); }
+    }
+
+    private void drawFrame() {
         int nativeGround=NativeGround.texture();
         int nativeOcclusion=NativeGround.occlusionTexture();
         int nativeFloor=NativeGround.floorTexture();
         overlay.ground(nativeGround);
         overlay.metadata(nativeOcclusion);
-        overlay.floor(NativeGround.floorTexture());
+        overlay.floor(nativeFloor);
         overlay.relight(NativeGround.relightTexture(),NativeGround.relightValidity(),relightMask);
         NativeGround.finish();
         int program = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);

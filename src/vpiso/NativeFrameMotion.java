@@ -13,7 +13,6 @@ import viewpoint.render.WorldRenderer;
 /** Supplies posed-object motion at native-art pixels without drawing model colour. */
 public final class NativeFrameMotion {
     private static final int DEPTH_UNIT=140;
-    private static final Class<?>[] NONE=new Class<?>[0];
     private static GlProgram model,vehicle,resolve;
     private static Object owner;
     private static Object modelOwner,motionModels;
@@ -134,7 +133,7 @@ public final class NativeFrameMotion {
         } finally {
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER,fbo);
             GL20.glDrawBuffers(new int[]{GL30.GL_COLOR_ATTACHMENT0,GL30.GL_COLOR_ATTACHMENT1});
-            if(prepared)GameAccess.call("viewpoint.render.ModelPass","endFrame",models,NONE);
+            if(prepared)GameAccess.call("viewpoint.render.ModelPass","endFrame",models);
             for(int i=0;i<units.length;i++)GL33.glBindSampler(units[i],samplers[i]);
             GL13.glActiveTexture(GL13.GL_TEXTURE0+DEPTH_UNIT);GL11.glBindTexture(GL11.GL_TEXTURE_2D,binding);
             GL13.glActiveTexture(GL13.GL_TEXTURE0+DEPTH_UNIT+1);GL11.glBindTexture(GL11.GL_TEXTURE_2D,objectBinding);

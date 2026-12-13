@@ -1,23 +1,47 @@
 {
-  "version": "0.2.51",
+  "version": "0.3.0",
   "workshopId": "3842962628",
   "modId": "VPIsometricLighting",
+  "modIds": [
+    "VPIsometricLighting",
+    "VPIsometric3D"
+  ],
   "files": [
     {
+      "path": "Contents/mods/VPIsometric3D/42/media/java/client/VPIsometric3D.jar",
+      "sha256": "ec07037555e02c98ea092bbf0b62e969649e5bdfdea954320a628497324fa948"
+    },
+    {
+      "path": "Contents/mods/VPIsometric3D/42/media/lua/shared/Translate/CN/Mod.json",
+      "sha256": "0be658133926203925ee8de3d998ab4b3f71dc36d4ecb6770f2f8e375046903c"
+    },
+    {
+      "path": "Contents/mods/VPIsometric3D/42/media/lua/shared/Translate/EN/Mod.json",
+      "sha256": "16a953a155f77b087f07aaa5a02b93b2d191cea801e1bcec2485aa827ea0f4d7"
+    },
+    {
+      "path": "Contents/mods/VPIsometric3D/42/mod.info",
+      "sha256": "df52c6595dfeeae36a10c4b5c80b953c524ed686472910f0b43a1d604206f7b9"
+    },
+    {
+      "path": "Contents/mods/VPIsometric3D/42/poster.png",
+      "sha256": "d4033620459e93387019aa46641f4676c8b45a7b8e2cd8023fd608942df1a9c2"
+    },
+    {
       "path": "Contents/mods/VPIsometricLighting/42/media/java/client/VPIsometricLighting.jar",
-      "sha256": "3f763376c14db530cfd965486f698f6d5032f738a691ca71837e4e932d7a051a"
+      "sha256": "a75c128d416c6d11475fa81c53117e27c35ae9435a7e0d253476fc9ff85d1884"
     },
     {
       "path": "Contents/mods/VPIsometricLighting/42/media/lua/shared/Translate/CN/Mod.json",
-      "sha256": "4d5ae49b39de0ecb96248bc31e7c9d973fff11fe3927ac583477632ac28a1d37"
+      "sha256": "de12b2ffbfd92e3de656adcb273280d668a0bfc9e43c328b73d89393b24d65a8"
     },
     {
       "path": "Contents/mods/VPIsometricLighting/42/media/lua/shared/Translate/EN/Mod.json",
-      "sha256": "b74ee7b2695f6b8034cd39817c9d22bb243c8a8fd165e800fb62a14095edf3ba"
+      "sha256": "fb2ead912bc9a8e3010c031a3314f39327c3f47f7e5bfcf83aebad656701bbb2"
     },
     {
       "path": "Contents/mods/VPIsometricLighting/42/mod.info",
-      "sha256": "debf6e5d554c92069d8e6533b9938a96b70199ba228b9dbec351c440ccd72f32"
+      "sha256": "9a368aae5273df829ab80af8322cf2ecd19fa6d6988b273a0a3ee4f03438a03a"
     },
     {
       "path": "Contents/mods/VPIsometricLighting/42/poster.png",
@@ -37,7 +61,7 @@
     },
     {
       "path": "compile-stubs/org/joml/Matrix4f.java",
-      "sha256": "fe6f9500943d9d62d996de400e0317cc9bd07928c64ac92ec32a09637818d18a"
+      "sha256": "cc3af17718898d6f0ed0564ee506cba30e19be106bf81017a613f626e9db7a35"
     },
     {
       "path": "compile-stubs/org/joml/Matrix4fc.java",
@@ -61,59 +85,59 @@
     },
     {
       "path": "src/vpiso/ClientSession.java",
-      "sha256": "5b509124ba71694cb063cee5d109fa8c2a4fc84a6337499d826e6a6c94a53350"
+      "sha256": "3ff03f086fdaca6957eb3370cf3b2e94bcb705b9ac391abbbb02c5604e2eb7b4"
     },
     {
       "path": "src/vpiso/GameAccess.java",
-      "sha256": "f10495d7597864772aed5af3e313b53b4e5c1b28b1504787d74ab51a67865b6f"
+      "sha256": "8d5ecec76380f40bd7c988ae14c918dc7731309048cb1524e8e051f5a7390060"
     },
     {
       "path": "src/vpiso/IsoCameraMath.java",
-      "sha256": "e7181e9ea6de4e2e729f23521332b3e3d8dd3bf61cdba70a305adb146109e220"
+      "sha256": "ffde8e6a2da8aec59e5f772510ae20142e66c8aae65ea740c6d98b8d5ad39007"
     },
     {
       "path": "src/vpiso/IsoDrawer.java",
-      "sha256": "5c4a5dd814c78dd92a8b212eef025538626f92f253270b7e5ab117866291f8e5"
+      "sha256": "277141bf4076781423a30d38917cf1b15239d0dabb847e3d39d663eccaaa690c"
     },
     {
       "path": "src/vpiso/IsometricBridge.java",
-      "sha256": "188a3aa2318a2762cfa59e1fe6744291a9ccc8d49cd9dbefa632312154622d03"
+      "sha256": "3a8e881ff4c895cf5570771a45efe278290d9254537b27515b026fe6498637fb"
     },
     {
       "path": "src/vpiso/IsometricControls.java",
-      "sha256": "57a4f52a5d18607582c974ea355316eab835340f0c9e593de498dd267922ff87"
+      "sha256": "d7b7dacb2e1aea331851965dc176a25a029c4b5371bfd83e3b5cd024632a9133"
     },
     {
       "path": "src/vpiso/IsometricEffects.java",
-      "sha256": "146553c2fff1ee6ab95e385d0e64bf72241e5ac3d745c03310d8fe48a7059df8"
+      "sha256": "6b56a05aed19cbb3dd30bf3ad0dcbb27b57af309c59b8aee72185e163f31bca2"
     },
     {
       "path": "src/vpiso/IsometricFrameGeneration.java",
-      "sha256": "9accf632954dcf570694fd21a2dc6853a5f6fadf8189b8c9bcad454eb47007a2"
+      "sha256": "ffe33b2981081986adbebef53ace6118618256b832ab830dea15a874f9038a98"
     },
     {
       "path": "src/vpiso/IsometricSettingsPage.java",
-      "sha256": "d9557af83e64b0dd9a42d3e67c6600c5255ced809a6d42e8cd241f5194d5aeb1"
+      "sha256": "0d2bcee7c4d84c374867efd74c9abd51ba67e2ce5c09279a3a468068e8d91be1"
     },
     {
       "path": "src/vpiso/IsometricShaders.java",
-      "sha256": "726fd245090a66dc2c829819ed0e301b0ca2be0a0c06ee79af66cf4f8c941673"
+      "sha256": "b48534e1dfc853ea490dd10aa9b3dc9d0d0150b7cd52d131121b86eea47c9e88"
     },
     {
       "path": "src/vpiso/IsometricText.java",
-      "sha256": "f5fd7de0c4bcab482f703085e017153efd7c8fe4d47aadc07010787f45489b42"
+      "sha256": "c487bf40469dc2303f5997bcaf7abe01d7ea18e5ba937ef66aa7cd210fc1a298"
     },
     {
       "path": "src/vpiso/IsometricVisibility.java",
-      "sha256": "6a8c6155ba0102e81d01d53cb987a1c28ccf48fc2edb6535edd3591a9de49dca"
+      "sha256": "6eb310fd5c76b9372344dfca706604bd84b9afc8e24cfa84547e753cbe0941ca"
     },
     {
       "path": "src/vpiso/LightweightShadows.java",
-      "sha256": "b7491a6c7b27656e7ad3246071eed942d0b3c52032bd2c020e0b54753a3dbbc3"
+      "sha256": "6917f38192df715d4ed7971049607858ab8ec832b62558c9851dd3dd2428c9ac"
     },
     {
       "path": "src/vpiso/Main.java",
-      "sha256": "a640f09af2ecba25fe0a2444899d7b4264ab3f888b30a4c79d4e086d4a1acb43"
+      "sha256": "ba326b1301da08ba929314b3268ca1dd8e4dbff37038b49d3a42aab18faa43b9"
     },
     {
       "path": "src/vpiso/ModelSolarGeometry.java",
@@ -121,11 +145,11 @@
     },
     {
       "path": "src/vpiso/NativeContainerHighlight.java",
-      "sha256": "c710e9537e6fcfff30c52e1afc0086776987df5e3b21a422427724f6ed4fc5ec"
+      "sha256": "caa51d3ef24f14b99bcba2cc064c81342b7950ad07d0d59d721bb5a46132db35"
     },
     {
       "path": "src/vpiso/NativeCursorInput.java",
-      "sha256": "6f57ad45556879e9ca5880269707a2de3ed1dbf3fbf1f5935512d6eb50d04378"
+      "sha256": "20b3e46ba771e8c52878264815e42a02ad09b040083c45502cdf6c8e02ee4d54"
     },
     {
       "path": "src/vpiso/NativeCursorPreview.java",
@@ -133,59 +157,59 @@
     },
     {
       "path": "src/vpiso/NativeFrameMotion.java",
-      "sha256": "2adc4baab6f6a719e614fd66a1121db53b4d6d530a062dd4585ebf057db45102"
+      "sha256": "035ac5c713ffbf17e1506b3ddb389631db47ec2aed539bf5a3cfa6b798f5cc05"
     },
     {
       "path": "src/vpiso/NativeGrassOverlay.java",
-      "sha256": "3af1c9310982edae30aaf7fbf6affc9363e81ba4958d260c31875183c7ba7757"
+      "sha256": "d4e97100f4857c37bc7c79b150becac36473d48db4177ea57e05967d9a5d2085"
     },
     {
       "path": "src/vpiso/NativeGround.java",
-      "sha256": "6fc74ccf588d497d2bf46fab9bf76d78494079481e2b47ac3ac403f054a09894"
+      "sha256": "006d8526790930ced536c4004036d264804b280d36add244bb8409d104751ff5"
     },
     {
       "path": "src/vpiso/NativeGroundShaders.java",
-      "sha256": "bd06c8061e7965eebd0109116077b54c46ff150bd9e04132da97055dd591d25a"
+      "sha256": "e82b44cc16b4c5768ab01b42793237365449e823aa93e1e15e4e54122dca9935"
     },
     {
       "path": "src/vpiso/NativeHandView.java",
-      "sha256": "277f6695045cda2ec14a72a74e8642ceaf6f883f59d109c8eb43fa1d0ec19f4d"
+      "sha256": "02d738089b36df2d14842a785ca75e0db8be504bd7e7c84dea1a3077888ea134"
     },
     {
       "path": "src/vpiso/NativeIsoState.java",
-      "sha256": "9433540d10e255ea4e46b032b478c2c9bb8bdd8b8e711177e8adcaf411ad083e"
+      "sha256": "68c21ac2e3658aca9945f076aed68eaa5931526bbbd4b031b3571ae7646a7c29"
     },
     {
       "path": "src/vpiso/NativeLampShadows.java",
-      "sha256": "523bfb93782ad07de2b58490473494cc11a6a0ec7d9a1f617b802e61e709bc72"
+      "sha256": "48799fdecd7d1f7ca1fb5b9f00b82b6f82adac87190bddd848c7bd95b503f9c8"
     },
     {
       "path": "src/vpiso/NativeLighting.java",
-      "sha256": "f5d6bbd27f601a882fef4f3ac252a03ff85c09de84cba69e2dcd8af557c82e0f"
+      "sha256": "7114f74c7769e683b145bdbbe764eb7d32856ad3ed4aad46d275c4e512551ef2"
     },
     {
       "path": "src/vpiso/NativeObjectClick.java",
-      "sha256": "bc884d868df94456b8aaabd44995cc18b5c3738e94dd6e1c843ecb976d29a1b0"
+      "sha256": "d644c44447bea6d64e950b897383e7ddc37cf0354d2279742e2e91883a28f243"
     },
     {
       "path": "src/vpiso/NativeObjectShaders.java",
-      "sha256": "86cef299a501a3aa9b9eab25a0b0398893c3e54eb67e1feacc64f82ac388d097"
+      "sha256": "1981891ee15291718a3bb786f2cade3258536d799d5982a7553f87a08ffd11c2"
     },
     {
       "path": "src/vpiso/NativeObjectState.java",
-      "sha256": "b268090d766c251e484890de894181648b1c03a72d663b92bc9e5116a71476d4"
+      "sha256": "21b47528d9707ecd230412e220926eaf716cc4ff0fc2ce3ff744fced4d2f002d"
     },
     {
       "path": "src/vpiso/NativeOverlay.java",
-      "sha256": "aa4c0d4b6dae33a7acc92ef41962cfa27a8ff5200ffe3e20f3f3b0a4850ea5e6"
+      "sha256": "9d870eb57728eacfa242e0dc6098c218c19cd008579caed4575cb9086a505b16"
     },
     {
       "path": "src/vpiso/NativeOverlayDrawer.java",
-      "sha256": "f8d7ba2821a662b623bd23b13acbc8b0379ecf1c21191489783f147723a50815"
+      "sha256": "4488a94f1f6600f7d981db1fb4e1f4ea0a6fea0ef477af358cae291a92d60977"
     },
     {
       "path": "src/vpiso/NativeOwnerMetadata.java",
-      "sha256": "469b793f1ec9577fe38a6ffd0f6e6e3e61acd58dcdb69bbe8e70cba1323a6d03"
+      "sha256": "816b47749addc72ed7962cd97473e18fed2e1e534bc29c90ea00733b37eb7ecd"
     },
     {
       "path": "src/vpiso/NativePictureSource.java",
@@ -197,11 +221,11 @@
     },
     {
       "path": "src/vpiso/NativeReceiver.java",
-      "sha256": "3ec45b4781a533c54ed64ba7bdc9cc0372838fecdb73fb0004c66cd7d4dee707"
+      "sha256": "c2f71a001fc3112228d1a8c2b3a45b1f276671fe38667c9170be7f77e865ce01"
     },
     {
       "path": "src/vpiso/NativeReceiverCull.java",
-      "sha256": "ee190d60bb296f34af684388d6171544f812910e7559efc7e6b85cdce9a656a3"
+      "sha256": "4f0b94a42f70f06c173c50690f38e910fe9deef0047e43c6f67603f85381e101"
     },
     {
       "path": "src/vpiso/NativeRelightMask.java",
@@ -209,23 +233,23 @@
     },
     {
       "path": "src/vpiso/NativeShadowMaps.java",
-      "sha256": "6971330a95fad6d8af9a964d3399042230da89ee0eb7c624eb16db90c80314b3"
+      "sha256": "8bdea049d2923068f5a174d47335dd394305cc403f6b45a7158d72ce56191c36"
     },
     {
       "path": "src/vpiso/NativeShadowMasks.java",
-      "sha256": "44b32e5e562d218d930f9599e17ef2504a95887b2c92b3e074c3c445736cfabe"
+      "sha256": "30bbf5e40d06890bec708f6a0fb848041b5299e12f041bc5a722ca9078b86696"
     },
     {
       "path": "src/vpiso/NativeSnowMaterial.java",
-      "sha256": "216ceba0c1035a81de957cb980ddaa4a286d99f3ab33fa24554f4fb151f66b35"
+      "sha256": "25833d05461214668df47e6225fe90f1bf91ed3b756a0cb72dc09b4b6736933b"
     },
     {
       "path": "src/vpiso/NativeSnowOverlay.java",
-      "sha256": "44fee0947cea9d26271b9ed219db38d0881e43000e0b6918b24915972d4423f6"
+      "sha256": "4fca12fbf6113613dd0c9af963b51380bbf0004f140c2dcaa08da4f64acb758b"
     },
     {
       "path": "src/vpiso/NativeSource.java",
-      "sha256": "6596815c4c7b342d7a71365b7ab05cbdb1157a0b7f298a695c65e225dda75a9a"
+      "sha256": "b17ba678290d853baba5aff19a3c627657cf7841ac6a8dd02a4190e8b005cf1d"
     },
     {
       "path": "src/vpiso/NativeSourceSurface.java",
@@ -237,7 +261,7 @@
     },
     {
       "path": "src/vpiso/NativeSpriteShadows.java",
-      "sha256": "c24f92346ba73b4430f6029d57dd97f665eb5bfac01d29d4662c64ba9c2f7eb5"
+      "sha256": "d9d86cea96f7798ad34c1f165c9d1cbd8ac7bd886af68a407e973e27bd1e77a6"
     },
     {
       "path": "src/vpiso/NativeStyle.java",
@@ -245,47 +269,51 @@
     },
     {
       "path": "src/vpiso/NativeSurfaces.java",
-      "sha256": "2dc2a064677b23d4df5d024f91d8fedbaef1f8d02fc454af3768c6592aafac06"
+      "sha256": "fb0b3dedd950be7e9d4938f8cbcc4e287174b426a0106db76ef2b0d8a73f68b6"
+    },
+    {
+      "path": "src/vpiso/NativeTerrainOverlay.java",
+      "sha256": "7192af89431ec191ec805c32b30a46dbeafb2f6303cdf8ed5cad1f3c82b96621"
     },
     {
       "path": "src/vpiso/NativeTreeCutaway.java",
-      "sha256": "dfe0c788640bbb66c5b0af3ace78e2dbf45ecae3460639dde2a3ede5488fd7f6"
+      "sha256": "0f28599ad165584835b939d79bc2a9b98870596a08eb394f9ad423afe9217019"
     },
     {
       "path": "src/vpiso/NativeTreeLighting.java",
-      "sha256": "746b8dc6a44a8aac8466f3c358f3f56b79038adb5ddec682bd090ba2494925f8"
+      "sha256": "e031498906b6b504081e1b3d23fa06059cf5baaf95cf76294682ef3ec6f504a8"
     },
     {
       "path": "src/vpiso/NativeTreeSort.java",
-      "sha256": "318f6ff55c481942dc4079b9e6319843c3df3f321ce8be9735074da7df1ee5f3"
+      "sha256": "11f0d3a21f57e5ce2c1a759b33f967077a10ec2419906b9151be2a9af1388223"
     },
     {
       "path": "src/vpiso/NativeTreeSources.java",
-      "sha256": "413f6993ad9aa515b67dc5e71f3b02f5255421c8b37e96e24517fa07aba3a568"
+      "sha256": "6877450e849a7154726be40d081800c3e5ef7340e0388d479dfbdc6e7370509d"
     },
     {
       "path": "src/vpiso/NativeTrees.java",
-      "sha256": "76410b14fd5c14ad95efcb5e93e263135c8398e0e13a1df69b672ca86e765b4c"
+      "sha256": "2e64de9e86ab923807421e76759607dccd169f1fac746b1e846300db3d7842cd"
     },
     {
       "path": "src/vpiso/NativeVPWaterOverlay.java",
-      "sha256": "c533428f51ccd2375e6a93afb48b94cf6b975fd4920cd6b8f1d35b65e0acca19"
+      "sha256": "cc7f24aab141dbc0b687639d331d1b4f3ad650bf7cab6530626c7892861d777c"
     },
     {
       "path": "src/vpiso/NativeVehicleHints.java",
-      "sha256": "38496b0c9f71427198fb0e5ce8821ad5e724e8c39f3bf1e459e21aa2f0dce14f"
+      "sha256": "5efee9c2c6768f62de63d85abb2ede998d421dfa91715f476f0e9739df261e1d"
     },
     {
       "path": "src/vpiso/NativeViewData.java",
-      "sha256": "10429bfac30dc43b9f0524d141a10102bf367c1a5645c6d61dbc1e833c5a342a"
+      "sha256": "f530c6309113d6b7860f34c47ee9ed5bf98e288a4191300bb16e5fa9691edf50"
     },
     {
       "path": "src/vpiso/NativeVision.java",
-      "sha256": "47fd336f97b90bf460d20a61386ea9f96185c18d0e8dacc6ca7a1fcab0c0bf3e"
+      "sha256": "ae93010b20bca44afb5ad0c3d6b5d242a4fd011486b219e992c026fc20161b54"
     },
     {
       "path": "src/vpiso/NativeWallCaps.java",
-      "sha256": "d8e2670cfeb434bd253efaea794aa8c2dc1bbf80dbcc11d2292f840c8bc9640d"
+      "sha256": "e4fe321f072c9f8cc6eef7cab1d90d4ffba5ca615df59f16a3f17d296186782b"
     },
     {
       "path": "src/vpiso/NativeWallCutaway.java",
@@ -293,15 +321,15 @@
     },
     {
       "path": "src/vpiso/NativeWater.java",
-      "sha256": "fbaaa4e57bd475966d3dd887474323568ce710a68fe08e84c92c1c5f22be8548"
+      "sha256": "5adf1d7587b7fea46f7a86a8374f5b82cac18b4c6a84cf571e9d85bdb837cf38"
     },
     {
       "path": "src/vpiso/NativeWaterShader.java",
-      "sha256": "e99165a28ebb9bf0cfc88019fe82b9957c862186e102f65b1e3e5d248157e102"
+      "sha256": "4301c73419e5fa6654ded22aba371164c6991ed3d4b27457f1b37c8aaba68825"
     },
     {
       "path": "src/vpiso/NativeWeather.java",
-      "sha256": "53c07e633104e7d9ac3f2a7a3a8839c77368add9f191168b75c8401a183d3fbd"
+      "sha256": "186064c9848cf80bdfe920f4f58f4e1a61528dc46264561ed4b179dc65f7ac49"
     },
     {
       "path": "src/vpiso/NearVegetationCompat.java",
@@ -404,184 +432,28 @@
       "sha256": "3f33a975f80fb3c548694860ce73c84573e7e5700db96e3a378fd4da239fbb97"
     },
     {
-      "path": "src/vpiso/Patch_LightweightCook.java",
-      "sha256": "d3a7ad0c562b6e76470b5fc9310c4b6e708402992fb77ccdd8efdc87a701fe47"
-    },
-    {
-      "path": "src/vpiso/Patch_LightweightMeshes.java",
-      "sha256": "8572847ab2295e94e39f2bf1ed8289b34780eeb1dfc0b62e9254e52d521c2e39"
-    },
-    {
-      "path": "src/vpiso/Patch_LightweightOperation.java",
-      "sha256": "e1608ca8f260c7f3af14669d8373e16b2c9d3b1b592fe5bdc194742d952a25aa"
-    },
-    {
-      "path": "src/vpiso/Patch_LightweightPackCache.java",
-      "sha256": "61da24c6cc5c0456da13102fb3609c62acfbe907f142cd29fd8b0060b3d6ceed"
-    },
-    {
-      "path": "src/vpiso/Patch_LightweightPacked.java",
-      "sha256": "da34f4e8bd2d668a21670486e9962c79d302c0752a3ed7976b1407f2937328a0"
-    },
-    {
-      "path": "src/vpiso/Patch_LightweightPage.java",
-      "sha256": "bf11d3335de2a412529f5b23a6a0e5a24e47c4dc2ada1f79a76641569dd2b605"
-    },
-    {
-      "path": "src/vpiso/Patch_LightweightPlants.java",
-      "sha256": "4b2fbe8130327df697c1375a0f53341b6f0f700cd5fb7f7fa50fa8c7b33dc2ae"
-    },
-    {
-      "path": "src/vpiso/Patch_LightweightRange.java",
-      "sha256": "00c83e346bc0091a2c3207b9774ed56f45e124f8bba8c5a022590fbdc8f3a90c"
-    },
-    {
-      "path": "src/vpiso/Patch_LightweightRigid.java",
-      "sha256": "c6e3a6914d501b32e4b7f658255e16a218307cf8fbfad8a7c25cc247e80e078f"
-    },
-    {
-      "path": "src/vpiso/Patch_LightweightSource.java",
-      "sha256": "7fccb8bbee3932fb977c9b52277d126d0b176d4faa50ac242f831699f3a60279"
-    },
-    {
-      "path": "src/vpiso/Patch_ModelCutaways.java",
-      "sha256": "3c361ba2e8db810fca848ff0e05288e4b474da5f40f3497417037105c894297e"
-    },
-    {
       "path": "src/vpiso/Patch_ModelShadowPlans.java",
       "sha256": "3a401bcedab90a48b714ae86fcdf1e9b5e47da0fe256229ea102ad7f823dfd5e"
     },
     {
       "path": "src/vpiso/Patch_ModelShadows.java",
-      "sha256": "bbb9223521182446a0f7e9ebbdd28ac7ad3f38666f744a5d3da57a1586bc4866"
+      "sha256": "19041b10e9c7dc097fb506954289854e2702680eeda93420cf50d3078844a7e9"
     },
     {
       "path": "src/vpiso/Patch_ModelSolarBucket.java",
       "sha256": "e43cd075b2b6e75d9b2513f4a3e06593d5e4a3d68b7387562f3a255be3757bb6"
     },
     {
-      "path": "src/vpiso/Patch_ModelVisionMemory.java",
-      "sha256": "98e7d92fd0178b80fa82a962e1efac203bacc9faf4190163afb0caeeb791776f"
-    },
-    {
       "path": "src/vpiso/Patch_ModelWater.java",
       "sha256": "aa053ff3cbca78924283fba33945c7ce3dfa660a45e108ba9d985e96d882ce0e"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeContainerMask.java",
-      "sha256": "836ec996ddf60a4b6e1b65ee6c48b769bfda0aca6d9273a4b72536e071321fc6"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeContainerSelection.java",
-      "sha256": "f92e2f07cb7e0a91d5d1e8b4088cc622fe4a3ac45c8da20a61c16e672433c6fa"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeCursorCapture.java",
-      "sha256": "d32708a67901dfbbcfa3d9825923ded7a37a2b345fb48422224a557f561da6f3"
     },
     {
       "path": "src/vpiso/Patch_NativeCursorDriver.java",
       "sha256": "90ab64628488496f3fef1a2bb0cf17580438e9fafb4988399b1e1e389c8d6868"
     },
     {
-      "path": "src/vpiso/Patch_NativeCursorInput.java",
-      "sha256": "38067e728e74faf5ab4ccfdff73866158d033d4f94a7c13859ff1d8a4b62b5af"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeCursorOwner.java",
-      "sha256": "a9ecb3e8b1b53baa074f900cc853d7b5777aaafb2697ffdc8d96e2f56bc6fae6"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeCursorRelease.java",
-      "sha256": "79cae5b48e05cb5e282928f3df38fe7482b3606becad99a4969c7b8ae4636b15"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeFixedShadowBlobs.java",
-      "sha256": "c39018157f4ab42b9a7abdc0d0e92aba3b5e9482d9f27b4782985869a4e53944"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeGroundChunk.java",
-      "sha256": "e361d58f50031d05a7bfcdf4f1540f29e6b0bf45bcf2b8e619d527a3cc3572d8"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeGroundChunkEnd.java",
-      "sha256": "e018c85bd633735ead633678f0bf413965e2fc36ce97d1a7e26858ce77ad4328"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeGroundComposite.java",
-      "sha256": "2396627bc14c3210e21143051fdebb601d40a19e8fd5a986c337ca4affa5bd61"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeGroundDestroy.java",
-      "sha256": "e4ff5c67b376ab04495da1c9b9a8ed0a9825c2ce6434746cb4a75f4d4da4947c"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeGroundDestroyKeep.java",
-      "sha256": "7147c4df51b5267fda8ac5862e4949618d27cdec638d5e8e2e391e131c81bf6c"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeGroundDraw.java",
-      "sha256": "45f5751007b3011765b53c1a266026bdb00e2c178d855a40257a06e4138b7b9b"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeGroundFloor.java",
-      "sha256": "8699516f8ffec0abeb084efed568bb6fa088db502a6ddb22682e753b18550c36"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeGroundPZO.java",
-      "sha256": "1c3e5f9705c80ebb4395b02bdf844b31a07a7bc5d18412ef08ac1eb10d513922"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeGroundPZOProgram.java",
-      "sha256": "ed65c2c261c6f1d999a02a17e2cd9b6cb20d6ee3eb5c2d2dc3a42d463d25a639"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeGroundPZOTrees.java",
-      "sha256": "d2e7593fb843c7528838a67ece5b1ed91d8314c7d4da423934d94ec2d06292f6"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeGroundProgram.java",
-      "sha256": "0e0f58ab17127c77475ceeec94cd2a71b3132951f23bfd227d4caeb354a28880"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeGroundSnow.java",
-      "sha256": "4a16d0a29c2f5efae01dc175c270ebfd4e7d99da24c7ce70e81d50f02e16cb1d"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeGroundSource.java",
-      "sha256": "63a8b1d2021a25c0b3a63ead800890abd4375de918571e56d377bacd2f61990c"
-    },
-    {
       "path": "src/vpiso/Patch_NativeGroundVBODraw.java",
       "sha256": "904167f372b8c28661780a03d5167e9e5844ebdbbce2a9a6feca0fcfb4d96203"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeGroundWall.java",
-      "sha256": "77a3359dbf39ada823ad48879e467f2d71a4681978d023da32ae3d8ffef622a5"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeHeadlights.java",
-      "sha256": "036f3260d5fa81199a375e1379263ba49e3b4d835d33ae389a04edb63a576462"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeMouseX.java",
-      "sha256": "2ca4ca1d586428d9a90e9db73127ed3807bf13cbc183ee53caaa11cc46199ce7"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeMouseY.java",
-      "sha256": "74458e9977a9051fcf87d800e72f75e3215550b69206ac1e9ce154934f51fac9"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeObjectClick.java",
-      "sha256": "dadaa9ac3a345aeec055875c5e127f898f715b30aff99981179156c9413cf0e2"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeObjectPress.java",
-      "sha256": "abcbc3388d49cf5bba49c8d4caa0f5b5e31dca542aea165cd747ac7baab0723f"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeOverlay.java",
-      "sha256": "dc9d702aa35abe138f7ea874f0594065460150ba31b9f9c8bb71539fa89b9bd5"
     },
     {
       "path": "src/vpiso/Patch_NativeShadowRelief.java",
@@ -592,52 +464,8 @@
       "sha256": "1fb4083295cc8da5fcd11b1917f6615a5fd6ec01002d9200782e71bc6a10b811"
     },
     {
-      "path": "src/vpiso/Patch_NativeSourceSprite.java",
-      "sha256": "728adc982a16de641197ef93e9e1a88a681116afa0c95750c40ccea63c5b192e"
-    },
-    {
       "path": "src/vpiso/Patch_NativeSourceTree.java",
       "sha256": "03e3d67018ced15285ba9e3d0fad2f73343b4adf9e6a882913da93bc43a2d8ac"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeSourceTreeCapture.java",
-      "sha256": "f661279f22570190af063ca589836db38afbb7d943deeae1e28e01a5deacdce9"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeSpriteShadowDraw.java",
-      "sha256": "73086435a857e3c65f7aff06593048b67b5e7e473892e8cdaef7f841278336fc"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeSpriteShadowPZOBake.java",
-      "sha256": "a71120d4ccc2907da9173070dd0342b7f1a5f30e4ae3f402088d0871ae999c87"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeSpriteShadowPZOTiles.java",
-      "sha256": "78a7d8b6d2ad2757fe6cd2a4fed9247500383faf7b85606a9c76aee0a5758c9f"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeSpriteShadowScope.java",
-      "sha256": "93b59d7a317c58037828a51bc3d2cbc69abd3647dab91c422ca132868b5c20ef"
-    },
-    {
-      "path": "src/vpiso/Patch_NativeSpriteShadowTexture.java",
-      "sha256": "2ef3976cdcf548f6e467327e58d741c4097ed4ef979bc3bea7e15ee92a9beec4"
-    },
-    {
-      "path": "src/vpiso/Patch_ObjectStatePick.java",
-      "sha256": "c5bad536c07b6988694fda1994cebfc14adbb968b30438f2f086bfa834457e6a"
-    },
-    {
-      "path": "src/vpiso/Patch_ObjectStatePrepare.java",
-      "sha256": "5d3b5a769877368186ba22ec789a533ff35868702efdcf4d1e4b592fae747cf8"
-    },
-    {
-      "path": "src/vpiso/Patch_PackedCutawayScope.java",
-      "sha256": "529e7d00860034d74e1408a6e78761c0a8f02194405b88a582c51615e1e4e108"
-    },
-    {
-      "path": "src/vpiso/Patch_PackedCutaways.java",
-      "sha256": "37c6a242108ca6da3a4965d576cb21efb47543aaa2c9d3572d01a205270fe21a"
     },
     {
       "path": "src/vpiso/Patch_PlantModelBounds.java",
@@ -648,44 +476,8 @@
       "sha256": "f077b950c187f100dae8faedb2b5692d034a22492cf420b4a43e299afdaafad0"
     },
     {
-      "path": "src/vpiso/Patch_ReflectionsComposite.java",
-      "sha256": "802301daf5be1d9200b8c7743aae2596dd8ba4b6fe506bba2bdb3130dc326f7a"
-    },
-    {
-      "path": "src/vpiso/Patch_ReflectionsPane.java",
-      "sha256": "1fef13c948d6ea71506dcdcb418fd6ef84a21e1814a597834fa2c88725cab3a2"
-    },
-    {
-      "path": "src/vpiso/Patch_ReflectionsScore.java",
-      "sha256": "8ee9d2dbee086fa688563cb2ec6ca80a3a9f96b997c6d1c31e9f86eb3c0fcb65"
-    },
-    {
-      "path": "src/vpiso/Patch_ReflectionsSource.java",
-      "sha256": "244edd83672d78cb40af32c1014485f4f6dfd79af75c76e2bb928704a7631f9c"
-    },
-    {
-      "path": "src/vpiso/Patch_ReflectionsV2Composite.java",
-      "sha256": "e7680fadfb22b58885114ceca89072f77df4368844e046fa502f31c0028898aa"
-    },
-    {
-      "path": "src/vpiso/Patch_ReflectionsV2Pane.java",
-      "sha256": "1010a5c64c38a7decdd529c6478285c5a35985c2a1a1a0f720d8b6f5b890684b"
-    },
-    {
-      "path": "src/vpiso/Patch_ReflectionsV2Score.java",
-      "sha256": "258e6c79a5f5f2b7d366bba621fc05afac483710b7f67dbaefe5ae1bb084fc84"
-    },
-    {
-      "path": "src/vpiso/Patch_ReflectionsV2Source.java",
-      "sha256": "3b147068b11c7d9eb999ed3a5f0b540ba4b292fd59b4bfd992110fe6df79cc70"
-    },
-    {
       "path": "src/vpiso/Patch_RenderEffects.java",
       "sha256": "cae9e82f8b05912d234cacbd65637140fdeee8dd2e4cd65ee81c80ee41c84729"
-    },
-    {
-      "path": "src/vpiso/Patch_RenderWorld.java",
-      "sha256": "9e086405dde2262b151e500de5cf4bac4a18acccb5865c35c3cb61e80e66df8d"
     },
     {
       "path": "src/vpiso/Patch_RetirementBudgetCollect.java",
@@ -694,10 +486,6 @@
     {
       "path": "src/vpiso/Patch_RetirementBudgetContext.java",
       "sha256": "256597aee61664d9f3a0e8d3d4492833843ce6a4200f3e0f8c0c21542ecca30e"
-    },
-    {
-      "path": "src/vpiso/Patch_RetirementBudgetIsoScope.java",
-      "sha256": "e310f7609dc202874522724219fa138c1c5ff087988d9ca6bcdf80573376fec4"
     },
     {
       "path": "src/vpiso/Patch_RetirementBudgetKeepScope.java",
@@ -712,144 +500,12 @@
       "sha256": "06151350c764fd650238f17a79fd5a1cf4ee1b8a2a43900b4e802918056e4e24"
     },
     {
-      "path": "src/vpiso/Patch_RetirementBudgetNativeScope.java",
-      "sha256": "e02fb0a510500c9a4a0651be49c2d31d145a6163733ed0c74c5a52d0fea466cb"
-    },
-    {
       "path": "src/vpiso/Patch_RetirementBudgetReset.java",
       "sha256": "102505c25f70054fda1bac65708bb0f27c871a985adec7683b084eb606b50861"
     },
     {
       "path": "src/vpiso/Patch_RetirementBudgetSlot.java",
       "sha256": "7ee714ae32354cd4f51054ca5315cad5a4e9c776bdb6132f15beea71b922d613"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationAimScope.java",
-      "sha256": "afe369f2747bd5b26319465b1068f8e1a75347eeaf741f4ad59c1101335a8688"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationAimX.java",
-      "sha256": "31575e659d1402c7906b617ec6687be99a3f6efd5483af57493e1fe48224d648"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationAimY.java",
-      "sha256": "42f8ac4d9f2c9fa9c51ffb7a447097354155763db2578b7ee8ba2448a34022a5"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationChunkBounds.java",
-      "sha256": "6f2e8d41627c2278de3a5c54b7308549ed3e41a9bf883f45cd3cb6e43ddb655d"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationDeviceText.java",
-      "sha256": "a4bf54d97bf580609e6c6d3efc62b87497e3cbaaba17a85cab08cb2b3bf33dc7"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationFreshPick.java",
-      "sha256": "3915ecd43c9b79e54bf2edbfd1d48c5b0bf7547f884e7ea00a63d5d6ce537151"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationLevelBounds.java",
-      "sha256": "44e1263c39815b6824f1a60ed795c35480a82ec55ec4ef3ea5ca64e5d6efe064"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationMouseCapture.java",
-      "sha256": "1ccfef079a3f7ffd9aca94ee55a3e981501678cc38b71129adad1f2a958c528c"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationMoveVector.java",
-      "sha256": "b5c246487d21a4e955be0126293cd59b1aacbbe4806102a86629463e80c6610d"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationPickedTile.java",
-      "sha256": "4de58922dfebee304b9ac62885890f9705d1a7927119760c22de67dd44f16c0a"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationPickedTileLocal.java",
-      "sha256": "33e1bdcd397025708a688df46b2fe5e2e24b32e8ce2d57a2d56b0bc55e45c657"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationPlayerInput.java",
-      "sha256": "9b70658b1e7e9e6f05b2094b5472ffa777e9763b92355c5030e902247f7436ec"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationScreenToWorldX.java",
-      "sha256": "d3d6ca206e8cf62fc3ded307d2d295a73776652c4e324975ffc61ef3a3ff5cf7"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationScreenToWorldY.java",
-      "sha256": "a02d2eed5431237fa8ba18c04c39f16923955752e3681136bc03a284e3646e98"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationSquareBounds.java",
-      "sha256": "2cc8994e289288bcd41d407930e94006dbb6e95994cf3b4196427e44ea868718"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationTemporal.java",
-      "sha256": "9db3c64b533c1278501bf82ec3f3b7937db22635cbd6fa0b68ed54bf3c75d58a"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationTreeDepth.java",
-      "sha256": "941c4d06532986133a7bae55c6e4d62a23cd164ac25d2f0b8e0912f7360a3d39"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationTreeProjection.java",
-      "sha256": "d6bd1e22350643251acd6fc5fae3e79d721c13485669df752a5e4fac3ac4b4af"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationTreeView.java",
-      "sha256": "c663f0c127e6ba16ad57deafc79c14afda56783d1c5d6e73df039744975715c5"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationViewTransition.java",
-      "sha256": "64365a1606e4878e5a623ac86efbfd4bbc1de441273cd56d22b155024391da05"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationVisionDepth.java",
-      "sha256": "ae43f17a2babe7d46ede77d2fa73409de8e16c3b3124060e3d75e6f21652c3ed"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationVisionQueue.java",
-      "sha256": "a62daf368009d5ea07f5c37b7a3807bf50593dc139c0601e3d8e06777eba6ac8"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationVisionScope.java",
-      "sha256": "fc3cefeebd20cac78cc4d7c69e03d66fd35bc1492e9e076c522c2ff4e69e645a"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationVisionX.java",
-      "sha256": "2d72421da92fcfcdd418ecb0535e373734aa40cdea6d3ae23b40ca43c9fa3aed"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationVisionY.java",
-      "sha256": "8108fec202c9796590a195e3f09643566db4c758efa951f9bbe88c1b7df8fcc3"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationWaterClear.java",
-      "sha256": "286f4da3198e885f9e1282e474280270fac8aec4d2050eb9c986dc78e7ed011b"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationWaterProjection.java",
-      "sha256": "a5230df3ecc999938ce07b5ff9b6b73a695333bf5c05ca7a2b1a4a679d908eb0"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationWaterScope.java",
-      "sha256": "6163c15afc6af05034d9676579c189a68b3879a0c5cad59a500e4ea28ac7c089"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationWaterSource.java",
-      "sha256": "7914fd7ddc00a21f993eff1606a00848795f84de4bcd91a716fe787ebaaa7934"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationWaterUniforms.java",
-      "sha256": "9c447ec789d9b57e00a642b3d506afb3fc7b8f5b2311dcf0c9afd8e120f0e245"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationWorldToScreenX.java",
-      "sha256": "f9cddbcdebe2de84bcf3169d1e74507aaab842fe7712ff72747c75ae4d2436a3"
-    },
-    {
-      "path": "src/vpiso/Patch_RotationWorldToScreenY.java",
-      "sha256": "6767e062b5469939a95b3837f5a842badfbb6c9f20005879993ee40b48aa1b1c"
     },
     {
       "path": "src/vpiso/Patch_SavePictureSource.java",
@@ -864,18 +520,6 @@
       "sha256": "02dcdbdbc93ff1aefc38eccb3b36308541c226835cb5ae1a767311d033911554"
     },
     {
-      "path": "src/vpiso/Patch_ShadowPreloadBudget.java",
-      "sha256": "dd09de252d3917ab827a488f11affe9342cc7d29f54674c4d3177845207f4e58"
-    },
-    {
-      "path": "src/vpiso/Patch_ShadowPreloadLoads.java",
-      "sha256": "fe6f0ce4c68c78fbec9ed6966840b80fb81924301f1c672440a9b904dd7b9520"
-    },
-    {
-      "path": "src/vpiso/Patch_ShadowPreloadScope.java",
-      "sha256": "916d61e8c9268bb7c6f2e3447035c9d534a0e452abaffb796c1a6de619b921e4"
-    },
-    {
       "path": "src/vpiso/Patch_SkeletonAnimated.java",
       "sha256": "6e182b54b4c8e1d0774be740dfd99f66bac4f102a9b94961b94b713f1e45962d"
     },
@@ -886,18 +530,6 @@
     {
       "path": "src/vpiso/Patch_SkeletonUpdating.java",
       "sha256": "419e52d72338efbd1872fd5cf5afa662e43409de3960c92556a14595ce553c82"
-    },
-    {
-      "path": "src/vpiso/Patch_SmoothMeshFade.java",
-      "sha256": "561fd7c59fdd24917ef21f95d53b4be3e56eecdc809237c78bf67e78910e70a5"
-    },
-    {
-      "path": "src/vpiso/Patch_SmoothModelFade.java",
-      "sha256": "8d1401c7f48bfcab8eb29e7580c583fc1e933b0487cd095a7c3fae617d6874b1"
-    },
-    {
-      "path": "src/vpiso/Patch_SmoothModelSamplers.java",
-      "sha256": "039db1d2ab8d7e4ced5b24163eeb628a494dcaeca86bd6b81efbf535dbd236f0"
     },
     {
       "path": "src/vpiso/Patch_TreeObjectModel.java",
@@ -912,18 +544,6 @@
       "sha256": "32d42e9930b8c0c527f67ff2d605f4e4f55d9ff2455df9e9765e19efbc842571"
     },
     {
-      "path": "src/vpiso/Patch_TrueWeatherDetails.java",
-      "sha256": "00c0bed41ae15ba765ee3dceef4107e3923c9e29df31a0af5ceaf67257ea4134"
-    },
-    {
-      "path": "src/vpiso/Patch_TrueWeatherProgram.java",
-      "sha256": "e2ea0dc9d46a37b578fb41c0652134a94536facba65b9fb7b1b40803c76c3925"
-    },
-    {
-      "path": "src/vpiso/Patch_TrueWeatherUniforms.java",
-      "sha256": "fb77ed208bb6a33e0068a37bd53b7efa2b38efd17ea25ada2569cbc4cd357085"
-    },
-    {
       "path": "src/vpiso/Patch_UpscaleCamera.java",
       "sha256": "4d0141e3e768e9f6d98cd000c140083fe0b6982906f60f8c7de493ea4b8aed27"
     },
@@ -932,24 +552,12 @@
       "sha256": "f4cdf8254716253d5a507e4bbe35d03454dca48b14e0424ddeaffb4b4c80ea5f"
     },
     {
-      "path": "src/vpiso/Patch_VisibilityTemporal.java",
-      "sha256": "9e0842059b97e0d0ae3f8aeefb21e2d1b076f0eaa83e613b791c5b7a32fe696c"
-    },
-    {
-      "path": "src/vpiso/Patch_VisibilityVendor.java",
-      "sha256": "073e8d328ae9c6f5dc1ba28fe4cd29cbfaa866bbc6d3d1049e1340edc29349e2"
-    },
-    {
-      "path": "src/vpiso/Patch_Weather.java",
-      "sha256": "2bbc8a4925894d7b508fecde04ad4225478b4d2afac6781c81ee51699210e812"
-    },
-    {
       "path": "src/vpiso/Patch_WorldText.java",
       "sha256": "95d7e63f0fc153f55bb537bc967ecdfbfb31ea78d600bd615698cadf674d8fe7"
     },
     {
       "path": "src/vpiso/PlantModelBounds.java",
-      "sha256": "27512e9bceb5dd823067372d4a47f43b2f5ffc9bc1b6b7a2db88f8641dff4fa1"
+      "sha256": "21a141d1023f39f2e6dbe90452dbb20d39c15bc1208360c53d823ac25963334b"
     },
     {
       "path": "src/vpiso/PoolPitCompatibility.java",
@@ -961,11 +569,11 @@
     },
     {
       "path": "src/vpiso/ReflectionVisibility.java",
-      "sha256": "51ceb8cd415bb7fd9a2abf820b55bc1a87e63ef0124da3c4f69844f15634bc25"
+      "sha256": "9034e5d99ec99f5c061a8a50aa04c338c291ffab228da2daaa6ecba0ffb24bfe"
     },
     {
       "path": "src/vpiso/RetirementBudget.java",
-      "sha256": "8e8e716d040ef4564583e283644b0b0d6b62b3782f5254ada5a7158a8136144a"
+      "sha256": "649c78521d6402308ef9b2a785afecd9b9686798ee1562221dec189cc7b9186f"
     },
     {
       "path": "src/vpiso/RotationBounds.java",
@@ -981,7 +589,7 @@
     },
     {
       "path": "src/vpiso/RotationDrag.java",
-      "sha256": "61816b5154a90d9eda5bcd0470ae2b2c894421dfb4790afdda4d76269139fbba"
+      "sha256": "bcc6d67749cb4c8892dc294e9d538fab2dc473ac4c22f01e336bb24f9ee5d295"
     },
     {
       "path": "src/vpiso/RotationInteraction.java",
@@ -989,19 +597,19 @@
     },
     {
       "path": "src/vpiso/RotationLayers.java",
-      "sha256": "8b3c2e48f1f5f2030012f57da2fb40f07e72e8f2d95e43b74888f3ae4cbc5c9e"
+      "sha256": "ba2c9660d5011d13b8ebac8bdf4579cce16c471c8e5afa5d71db9ac63c49bf2f"
     },
     {
       "path": "src/vpiso/RotationTrees.java",
-      "sha256": "3af21069979025fdfd35c7b99e6710c76b10335e0af28e5d066756d224b202ad"
+      "sha256": "9ebc2b7c86e3f50713d0a8bfd98347cfcf9b729584f6fb5ba282e40fbe62d2fb"
     },
     {
       "path": "src/vpiso/RotationWater.java",
-      "sha256": "dda5b35a88cb9f639d9638050bf8351bede65aaf6e35db1b58bb16f114a08008"
+      "sha256": "29476e73d738e9df38c4210dd54e5b9144d36fd6d5ff568d20d7d180b2af9bb7"
     },
     {
       "path": "src/vpiso/ShaderPreparation.java",
-      "sha256": "d505590438d62468b63cd0004eb7cf44208ee431e22bf1936c8627b4f1814589"
+      "sha256": "ee8beca97ad66b8dba13dea43e5d69ce8cdea6e6f1d6abbae53265dcbefc8fa5"
     },
     {
       "path": "src/vpiso/ShadowCasterCull.java",
@@ -1013,7 +621,7 @@
     },
     {
       "path": "src/vpiso/TreeModelScope.java",
-      "sha256": "f9b23f5f7d479728eac28d8862e2491f79509cecb0d56d0b1cd60cb76a611cdd"
+      "sha256": "aadc34a90ff4e520c73f36d7d852d541034829fb9a3e3072acdacf97fb1223ad"
     },
     {
       "path": "src/vpiso/TrueWeatherCompat.java",
@@ -1021,7 +629,439 @@
     },
     {
       "path": "src/vpiso/VisibilityTemporal.java",
-      "sha256": "f8910889d0d4be4b5fb83abccb4c47f572d0cfa4b26753851e15b716586d95de"
+      "sha256": "ecb7f127c22e4af8347c82df44320421a48e562e3daeb38aa7d78ac4916416d2"
+    },
+    {
+      "path": "src/vpiso3d/Main.java",
+      "sha256": "5896e1ba2fdd9c8a5a16441597e185f8c78c0494d598d8c8ab1e03cfbcc4be46"
+    },
+    {
+      "path": "src/vpiso3d/Patch_IsoViewOff.java",
+      "sha256": "df1b94190f4aa776552b8ee29245149930edabbb89c445054836bc3317f71e32"
+    },
+    {
+      "path": "src/vpiso3d/Patch_ModelCutaways.java",
+      "sha256": "071ccffdbadca74553c9fc52f3e87ac4eb5ffac7191dd11eedb354533311adf4"
+    },
+    {
+      "path": "src/vpiso3d/Patch_ModelVisionMemory.java",
+      "sha256": "4b103490e98ecfca792924c8e3e346508cb72b1c1e9349f1522aaefbe1fe3bec"
+    },
+    {
+      "path": "src/vpiso3d/Patch_NativeContainerMask.java",
+      "sha256": "9d33af117631301cb2a39fac2e5043ea94003357024367c18a6041d274cb32cf"
+    },
+    {
+      "path": "src/vpiso3d/Patch_NativeContainerSelection.java",
+      "sha256": "d3c438e84afabe2d09da53e13c4a6ba0c16c3aa3d1711ecc61d07970f5a27ded"
+    },
+    {
+      "path": "src/vpiso3d/Patch_NativeCursorCapture.java",
+      "sha256": "f946b4c9313fc9f1149610733c682f5fab38f1b429b734715b4512942a571e4f"
+    },
+    {
+      "path": "src/vpiso3d/Patch_NativeCursorInput.java",
+      "sha256": "c383986f290362adf3c19521d4ba9934a2d04db9559244758c1af7735c6b7c20"
+    },
+    {
+      "path": "src/vpiso3d/Patch_NativeCursorOwner.java",
+      "sha256": "7adf18e41fcfc72abfcec04339f67847442b3bd6b62b3b323cc0df3a61b0eda3"
+    },
+    {
+      "path": "src/vpiso3d/Patch_NativeCursorRelease.java",
+      "sha256": "f030cee9a54989b1e586bc858f1b0640030311e89bb4978926681b6e8a40733a"
+    },
+    {
+      "path": "src/vpiso3d/Patch_NativeMouseX.java",
+      "sha256": "1d0e2ab11f5235479bb3f4eeaedf88d5fb962727c724a7e16ba1d5bc8fc6783f"
+    },
+    {
+      "path": "src/vpiso3d/Patch_NativeMouseY.java",
+      "sha256": "5b7051891b74d52caf1ee49d363cc2ff55d3512bbdd07fef14b57d151f4362a9"
+    },
+    {
+      "path": "src/vpiso3d/Patch_NativeObjectClick.java",
+      "sha256": "24736c99fa81b9cea58d0fd1ae2c47cc9c02b11b3cc33d1aba9dac04c7af78a8"
+    },
+    {
+      "path": "src/vpiso3d/Patch_NativeObjectPress.java",
+      "sha256": "f5c84a0ec68a5d76e4c39f7b2105298a8458c04292ff8e2a1a620a6dba2586f3"
+    },
+    {
+      "path": "src/vpiso3d/Patch_ObjectStatePick.java",
+      "sha256": "bcea97b8ca8322b767716e50ad3596ead526abdae6c44d4bcbcae56fdba04691"
+    },
+    {
+      "path": "src/vpiso3d/Patch_ObjectStatePrepare.java",
+      "sha256": "a6ccabe86ebeac454bc0520dda18ad209477d271fe0cf23ef367208bf4591f57"
+    },
+    {
+      "path": "src/vpiso3d/Patch_PackedCutawayScope.java",
+      "sha256": "d5f42ed944149d7be5096d6b87cc1b696b42c807b7b55cfcd3d22c32b4d7f8ae"
+    },
+    {
+      "path": "src/vpiso3d/Patch_PackedCutaways.java",
+      "sha256": "c2afb216368e42a73278464d262a099652eaaef80bcc9a4756326f60064afc53"
+    },
+    {
+      "path": "src/vpiso3d/Patch_ReflectionsComposite.java",
+      "sha256": "3b8065cefb430cf3f332b572cb17df09992f77133e166b08539776f5e66f3478"
+    },
+    {
+      "path": "src/vpiso3d/Patch_ReflectionsPane.java",
+      "sha256": "19d0246ad4f89435f422f21eb3b879d244cf4d54dbee182ae4227800825920ba"
+    },
+    {
+      "path": "src/vpiso3d/Patch_ReflectionsScore.java",
+      "sha256": "824b1c1674a5824aa1c4e5c936430d0e69f601ca72d78e01e2f8d0df99a75c84"
+    },
+    {
+      "path": "src/vpiso3d/Patch_ReflectionsSource.java",
+      "sha256": "5d97e733ca56f16a8d38866e3153057f3cd7ecae94ee86e8b7e7fbc459d55c44"
+    },
+    {
+      "path": "src/vpiso3d/Patch_ReflectionsV2Composite.java",
+      "sha256": "30ec88023852b760a9f1c3282641f44894d71d1402351064c31e40213d8d07f4"
+    },
+    {
+      "path": "src/vpiso3d/Patch_ReflectionsV2Pane.java",
+      "sha256": "37b495ef890b05e9b7bdaf21c7714f7b466c9e5ba97f0c3429f8b38f8a2d3ce2"
+    },
+    {
+      "path": "src/vpiso3d/Patch_ReflectionsV2Score.java",
+      "sha256": "82a026ed3249e7f27b3ae0808d736c0e68d4bd168eddf33b4f842bfa72e7f753"
+    },
+    {
+      "path": "src/vpiso3d/Patch_ReflectionsV2Source.java",
+      "sha256": "8ecda6381d3df8685fc0bc90db64cc63d9bcaa606d9c001222384dd31d4642b9"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RenderWorld.java",
+      "sha256": "001a9c66452cf2bd1b0260ee801fc7f107bb2e0154669dc24a07a57c810d6f57"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RetainLooks.java",
+      "sha256": "0e6d2514add6c8609648e791240774a4cdcbee21c3a0c903e7924ca5d7f850fa"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationAimScope.java",
+      "sha256": "a7f2ac8ca707e8f2eb75065135efed000aa1d4573a2ececae5bdd33a9567812d"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationAimX.java",
+      "sha256": "501c063c3afe244d9619a0fde8e7befcd132393aaa579fbcefa08121c11fc3f6"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationAimY.java",
+      "sha256": "2a3bbb7312fefa24f86b351e1fe33fde08b984d8dfa2fd73bdc6830266e1d788"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationChunkBounds.java",
+      "sha256": "e172c62d646a815c1c496368fdbae6849fc37545217d64220ce03f484531b99b"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationDeviceText.java",
+      "sha256": "6acc59325ba544669c8d8891e085a072c5a433435e2115855a1fd4f28b843b9e"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationFreshPick.java",
+      "sha256": "0ffb19f7f8ec59e108bea9cba1048cbfdae7a12faf229e727d2ff38ac74705a6"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationLevelBounds.java",
+      "sha256": "623ba0c6b38641cf9e7daf395e2a7a770cc0099bf8c8416dc336f2907ff7f13f"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationMouseCapture.java",
+      "sha256": "dfa33b7bd803ced9f857aa35a7f3a1c9aecbfc3ae45b7da8959de419daf21142"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationMoveVector.java",
+      "sha256": "cee668c02e698ce9fd16d3ae470b30315db90140203ea9252ccb6eaf9deeb499"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationPickedTile.java",
+      "sha256": "671a89fb6a499710876b52d416775624c57f5a12da396d8dd210fe62275cec75"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationPickedTileLocal.java",
+      "sha256": "5bab3f4262824cf78b7a43f7c72232d803452270d97a48af3bb85542f3100308"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationPlayerInput.java",
+      "sha256": "b19cb7956e6f838d2df25cb3b0f47844b44b670f24d7e00f6aa82982256cbb4a"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationScreenToWorldX.java",
+      "sha256": "7e428592b64226d2f9298807b1d6ac2e5da819bbb915cd2796d2e18c60b70fd1"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationScreenToWorldY.java",
+      "sha256": "1d903cc3821f69dd8fed215d1c25241242cc22d92150a32699e7132fb4ae516e"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationSquareBounds.java",
+      "sha256": "349abb47810e0cbe5c514743f8622698baa6e543f8dded4b04a47638520870e3"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationTemporal.java",
+      "sha256": "639ebb06cc7645c13cdb5e59fb5af15ac0c5c8fb3950ec82b87c46b53b131bc9"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationTreeDepth.java",
+      "sha256": "6343082c4bb7697583df9dcc8e8d57e079145c0dfa0a4b1bd7cea5f2d0a51447"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationTreeProjection.java",
+      "sha256": "61d3b9ccba8456ce1f9048eeaa8883431c428729bc165ed92a40edafa9e01638"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationTreeView.java",
+      "sha256": "7fd956f1a399ffccde87d1f708658b43805d149ceff129fb74f4f56f3fcc881a"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationViewTransition.java",
+      "sha256": "04984c96c8dd8a1c9f442967eaf083918fcdea3108d9b2efdf9f97d127bdf37c"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationVisionDepth.java",
+      "sha256": "3870aa86342a84d45febd344983f859262034c2d78973c222fe9507c34c3a771"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationVisionQueue.java",
+      "sha256": "d45ee30665451b272798ea5237fff7d665050c130e7e90c85892878a66533622"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationVisionScope.java",
+      "sha256": "168b72a716b850adde2049beb19e34f83fa6610dd857a0411ad10b2fb3c91c74"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationVisionX.java",
+      "sha256": "6f93af10de1c202e76adc39ee4d07cb67663ead20adef599d336a2a80d7d9776"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationVisionY.java",
+      "sha256": "8d9e89f24879db773a7b71d801fdd2f103d5ec557d7be594ccb58fdcb11f7484"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationWaterClear.java",
+      "sha256": "d93b73bcd78071611d339e823ffd9070d7d3bffdfe46b2c6e602a6805aad6ceb"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationWaterProjection.java",
+      "sha256": "650472caa34a4c016657d7b7ecb3a491f8d79597b27948304d3693406545e5cc"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationWaterScope.java",
+      "sha256": "31c5a97749821548276ea582c1c258996ce198ffdf9e23a993fd2019f3836f32"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationWaterSource.java",
+      "sha256": "fe533289b57194ec4bc2c71ddaac4a68c22ffb6e5c527b5e72d4d7a4f1e9bc82"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationWaterUniforms.java",
+      "sha256": "e5712b3a33db65ffa6087cf7b413a65e114ec2b069164769b055f7c390cb35e1"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationWorldToScreenX.java",
+      "sha256": "b1fe4de4990ca91194becbd6b5656a8378396da4e13ea27cf93e6c597e983ee1"
+    },
+    {
+      "path": "src/vpiso3d/Patch_RotationWorldToScreenY.java",
+      "sha256": "58d3f1a879840e2a941a15254f5e95ba801ad4062eeb2ea6a3b3bbda29817386"
+    },
+    {
+      "path": "src/vpiso3d/Patch_SmoothMeshFade.java",
+      "sha256": "f2fb37ca6ff83231345a88626802ce04d483d29b7019583b2912e94177e6ea0f"
+    },
+    {
+      "path": "src/vpiso3d/Patch_SmoothModelFade.java",
+      "sha256": "1a107c0adad3a9303ec5cb4ed3e1f02c742c08168515af6e3a3fedadc248a05f"
+    },
+    {
+      "path": "src/vpiso3d/Patch_SmoothModelSamplers.java",
+      "sha256": "cbc53de305e7d62151f0ec56f7c849e155ddfe9782130ec1001780dd54c84ea2"
+    },
+    {
+      "path": "src/vpiso3d/Patch_TrueWeatherDetails.java",
+      "sha256": "801d46243be5fb4798a739f188e89095ccca8c165ac2a41e10046b5fbabd80a0"
+    },
+    {
+      "path": "src/vpiso3d/Patch_TrueWeatherProgram.java",
+      "sha256": "c40dfb3c43c5cfe7bfa2491d63c161cb0824dd7b605f59ad357664b4c83f4f23"
+    },
+    {
+      "path": "src/vpiso3d/Patch_TrueWeatherUniforms.java",
+      "sha256": "6c5915eb76383febe44d05140bd02b76834bf2570821088db38ff2ed05abb467"
+    },
+    {
+      "path": "src/vpiso3d/Patch_VisibilityTemporal.java",
+      "sha256": "dd0288a9ce73a43c90b6f6fe55d78873a8d75337f54bae6f7500edf0fe1acea8"
+    },
+    {
+      "path": "src/vpiso3d/Patch_VisibilityVendor.java",
+      "sha256": "8f975dbc065228095602a4744e789f80829a4beab53808a0c74ae545cc1cab3a"
+    },
+    {
+      "path": "src/vpiso3d/Patch_Weather.java",
+      "sha256": "58d52766d9b9ce13ee46c45cceddd7a9f1bef6bdb53f33ee3e1e63b0d9511f10"
+    },
+    {
+      "path": "src/vpisolight/Main.java",
+      "sha256": "ce047c8467171cdbc7f2d1996359dc4b94f972464b8e2db3cc6a0dd7545ac523"
+    },
+    {
+      "path": "src/vpisolight/Patch_LightweightCook.java",
+      "sha256": "b8a67f2b28dccd438eae564d4fdbe132c6f4006797796ce956c99f8297965a32"
+    },
+    {
+      "path": "src/vpisolight/Patch_LightweightMeshes.java",
+      "sha256": "6663bf81b8a2c1289994cfcc37aaef4924c7c8170bddf5c86ce4853322f57498"
+    },
+    {
+      "path": "src/vpisolight/Patch_LightweightOperation.java",
+      "sha256": "d4d80990b480f19a08f017a603370596efa1e0e84ae5dac33009a8965d1f52cb"
+    },
+    {
+      "path": "src/vpisolight/Patch_LightweightPackCache.java",
+      "sha256": "7c13f3cc1cee80e179c0cd9f1b0ca45ccbac3b26d673c528bd09c3e24c9a52e5"
+    },
+    {
+      "path": "src/vpisolight/Patch_LightweightPacked.java",
+      "sha256": "05cffc0925d2b1152e7e04d2c52712b99eccfc02a971507642e4ca4dc81810e5"
+    },
+    {
+      "path": "src/vpisolight/Patch_LightweightPage.java",
+      "sha256": "2cbec6e2b7fca799ee8f9899ad43300311e1b7060b577efbe0e63657283de719"
+    },
+    {
+      "path": "src/vpisolight/Patch_LightweightPlants.java",
+      "sha256": "872faf6e4b9273c52869e270f722fd0df713b329e7721d2ba8538a48d7f36c27"
+    },
+    {
+      "path": "src/vpisolight/Patch_LightweightRange.java",
+      "sha256": "a691eb6625a2790be5424ea9ec01d2aca93bc0fd743de824c64100700ce528c6"
+    },
+    {
+      "path": "src/vpisolight/Patch_LightweightRigid.java",
+      "sha256": "4009735ed09803ca3cba0cfef0b93738c50044f633f5db53fe3985d3df34fb04"
+    },
+    {
+      "path": "src/vpisolight/Patch_LightweightSource.java",
+      "sha256": "088a91e9560a1719f270adffcab2e29788314c80cbd43f1116a826643941ce03"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeFixedShadowBlobs.java",
+      "sha256": "9762d308f25f603ec472f8e39736eb8282b3cb401e69f30146b30be0c64f3b55"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeGroundChunk.java",
+      "sha256": "b2cf13231ee2d990fdcb70e4840e7a6ceee5f3368c6ec8134cfad2301b2fdc0c"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeGroundChunkEnd.java",
+      "sha256": "0733b3d5c15477fedd2c92e984f984c6bb4eaf523d52cd07a38520ed3c65122e"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeGroundComposite.java",
+      "sha256": "f75ac84d9cfbafaa7cd7c7304d6c98734df2de6d2b3e4d3e1ea28499b14d7079"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeGroundDestroy.java",
+      "sha256": "c526f90b8f8b22e4d10dc1fede959f2d7bc004b4a7ae5422a75e5a59ffb549a6"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeGroundDestroyKeep.java",
+      "sha256": "f4ffcdb589e784feec0aed03e528f7861217afb5dce7dfa8e4fbef9dd8f7c301"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeGroundDraw.java",
+      "sha256": "54a2240abe14fa43ac0170f14c676b123fa2ff5f6319faa17a49140d547bf80e"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeGroundFloor.java",
+      "sha256": "77fb499779aaf255576eab36e8e67583d910113bb9b73b92d726e5c65905a168"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeGroundPZO.java",
+      "sha256": "b5190d9a760b4bae0c6f982b25720b692ef1658775c7a80f7219bd63ab0c0fd9"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeGroundPZOProgram.java",
+      "sha256": "183587f8f84e0a5fc2f5a118faac4419fd61539999ac98aa3ec0310ee9e001fe"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeGroundPZOTrees.java",
+      "sha256": "b01a189b6cf0155cd08018448fb181ebb2a6533d92607ec8f6238cbdcdb2eaff"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeGroundProgram.java",
+      "sha256": "7e5a81441764b875a8f160e6dcc6123ad4bc7e0e7bd42cc6ce76aa2fa0f86d5d"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeGroundSnow.java",
+      "sha256": "052dab7d5ba9d44d34795c4f73f1aacd670b9285f476c719be086ff2a05fa6be"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeGroundSource.java",
+      "sha256": "f55b439c023b7214d016af8e7d0cf225141ac92f0f76e9cb69ce93443c09337e"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeGroundWall.java",
+      "sha256": "e4239e8b5fe965bd3886b9f2e57f33ebfcacee157dc67f6adecc4d2e47326d5b"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeHeadlights.java",
+      "sha256": "4b5dd5fb3a1a863fbe7a762fd04d828607ec3c35fad6d6121521deaeb72fb930"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeOverlay.java",
+      "sha256": "72bf94ec2909dbd9f0cd51df2c7df9c1a11274448eee1c14c9082af18a2f64c7"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeShadowExit.java",
+      "sha256": "b60c6783a09bd747c2db87d919e7ccd4e2ffb994280a73963abd9ec70e8f6b7a"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeSourceSprite.java",
+      "sha256": "39e5ff67e9cd562b5cba6ac4857a785c573e81ff8c8aa913ad4cc4dc7347a8c8"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeSourceTreeCapture.java",
+      "sha256": "f471afdff91a5238c06a48fdc40923cc03e4a3822c7b0c7385451a0934767a15"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeSpriteShadowDraw.java",
+      "sha256": "58494455edbf7b04ca308b6a3ebcd7d2f95e8fb8314b00747e87a6fcc8c14455"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeSpriteShadowPZOBake.java",
+      "sha256": "df9710037d404ffdd289b71709f723a6624fc9305e1921ce51a595fde14ef3bc"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeSpriteShadowPZOTiles.java",
+      "sha256": "6be574a543a11ed6d0fc9e64d918b6327ec742db8e1a9124ba3e5e18c443d611"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeSpriteShadowScope.java",
+      "sha256": "ef02f9fa768ea0c20d2ecc659fcd2337d0e9c04d8ce6572fe4700b807c672f2c"
+    },
+    {
+      "path": "src/vpisolight/Patch_NativeSpriteShadowTexture.java",
+      "sha256": "467c89d73c0be249f90e14301f13cfe5b761deab5a65603cf0439885fbfcad22"
+    },
+    {
+      "path": "src/vpisolight/Patch_ShadowPreloadBudget.java",
+      "sha256": "924071db7026824c791bf89f6123c8df65e29c14d4d92c0002085ed4b7083060"
+    },
+    {
+      "path": "src/vpisolight/Patch_ShadowPreloadLoads.java",
+      "sha256": "eeb4835182ad80bf5eb541e5b15176b06fda2c0a72e0608884e52a711acd3eed"
+    },
+    {
+      "path": "src/vpisolight/Patch_ShadowPreloadScope.java",
+      "sha256": "b71ec078ffaac7d8b8418d50188a49222472565a22f275ac99a37882068c56d3"
     }
   ]
 }

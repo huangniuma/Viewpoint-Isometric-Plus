@@ -14,7 +14,7 @@ public final class NativeTreeCutaway extends TextureDraw.GenericDrawer {
     public static void drawStencilMask(Object cell, Object sprites) {
         GameAccess.call("zombie.core.SpriteRenderer", "drawGeneric", sprites,
                 new Class<?>[] { TextureDraw.GenericDrawer.class }, BEFORE_MASK);
-        GameAccess.call("zombie.iso.IsoCell", "drawStencilMask", cell, new Class<?>[0]);
+        GameAccess.call("zombie.iso.IsoCell", "drawStencilMask", cell);
     }
 
     @Override public void render() {
@@ -40,14 +40,14 @@ public final class NativeTreeCutaway extends TextureDraw.GenericDrawer {
     /** Rebuilds only drawStencilMask's CPU records; no native stencil or world draw is issued. */
     @SuppressWarnings("unchecked")
     public static void refresh(Object cell, Object player, int index) {
-        List<Object> areas = (List<Object>) GameAccess.call("zombie.iso.IsoCell", "getStencilAreas", cell, new Class<?>[0]);
+        List<Object> areas = (List<Object>) GameAccess.call("zombie.iso.IsoCell", "getStencilAreas", cell);
         areas.clear();
         int width = number("zombie.iso.IsoCamera", "getOffscreenWidth", index);
         int height = number("zombie.iso.IsoCamera", "getOffscreenHeight", index);
         int offX = (int) Math.floor(((Number) GameAccess.staticCall("zombie.iso.IsoCamera", "getRightClickOffX")).doubleValue());
         int offY = (int) Math.floor(((Number) GameAccess.staticCall("zombie.iso.IsoCamera", "getRightClickOffY")).doubleValue());
         addArea(cell, areas, 0, width/2, height/2, offX, offY);
-        if ((Boolean) GameAccess.call("zombie.characters.IsoPlayer", "isAnyAimKeyDown", player, new Class<?>[0])) {
+        if ((Boolean) GameAccess.call("zombie.characters.IsoPlayer", "isAnyAimKeyDown", player)) {
             addArea(cell, areas, 1, number("zombie.input.AimingReticle", "getX", index),
                     number("zombie.input.AimingReticle", "getY", index), 0, 0);
         }
@@ -61,8 +61,8 @@ public final class NativeTreeCutaway extends TextureDraw.GenericDrawer {
         Object texture = GameAccess.call("zombie.iso.IsoCell", "getStencilTexture", cell,
                 new Class<?>[] {String.class}, PATHS[image]);
         if (texture == null) return;
-        int width = ((Number) GameAccess.call("zombie.core.textures.Texture", "getWidth", texture, new Class<?>[0])).intValue();
-        int height = ((Number) GameAccess.call("zombie.core.textures.Texture", "getHeight", texture, new Class<?>[0])).intValue();
+        int width = ((Number) GameAccess.call("zombie.core.textures.Texture", "getWidth", texture)).intValue();
+        int height = ((Number) GameAccess.call("zombie.core.textures.Texture", "getHeight", texture)).intValue();
         int x1 = x-width-offX, y1 = y-height-offY;
         try {
             if (areaConstructor == null) areaConstructor = GameAccess.type("zombie.iso.IsoCell$StencilArea").getConstructor(

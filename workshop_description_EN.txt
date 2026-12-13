@@ -4,13 +4,21 @@ Bring Viewpoint lighting and environmental effects to Project Zomboid’s origin
 
 Keep the familiar controls and screen layout while enjoying dynamic shadows, color grading, water, grass, accumulated snow and tracks. Optional 3D models and camera rotation provide additional ways to view the world.
 
-[h2]0.2.51 Update (includes the 0.2.50 fix)[/h2]
+[h2]0.3.0 update[/h2]
+One subscription now includes two entries in the mod list. Both require Viewpoint 0.1.7 and ZombieBuddy 2.3.4 or later. Fully restart the game after changing the mod list.
 [list]
-[*]Supply missing depth and motion data for fading actors, buildings and furniture in 3D model mode, correcting incomplete antialiasing, upscaling and frame generation inputs while retaining smooth fades and native visibility rules.
-[*]Optimize sun/moon shadows by rejecting ordinary meshes entirely outside each actual light projection. Retain effective offscreen casters, actors, vehicles and trees.
-[*]Shadow optimization supports original appearance and 3D models, retaining shadow resolution, range, softness and update frequency. PZO is not required.
+[*][b]Viewpoint Isometric Plus only[/b] keeps the original appearance and adds dynamic shadows, color grading, water, grass, snow and tracks.
+[*][b]Viewpoint Isometric 3D only[/b] enables models and optional rotation with basic lighting, weather, model snow and original water.
+[*][b]Both entries[/b] let you combine models and effects. Press Delete, open Options → Viewpoint Isometric Plus and turn on Enable 3D models. A fresh profile starts with the original appearance.
 [/list]
-Existing settings are retained. Restart the game completely after updating. Offline GPU and related regression checks passed with four shader packs; in-game FPS gains and visual behavior across all saved-game scenes still require testing.
+[b]Upgrading from an earlier version?[/b] The existing mod ID keeps the lighting features. To keep using models, also check Viewpoint Isometric 3D in the mod list. Your saved settings are retained. Update both entries together and avoid mixing copies from different sources.
+
+[h2]Rendering changes[/h2]
+[list]
+[*]Original-view shadows read sprite atlases asynchronously and process sprites that arrive later on the same page. This fixes stray shadows on some furniture orientations.
+[*]Corrected small camera shifts during 3D movement and reduced repeated visibility and wall checks. Offline single-player skips empty tiles proven to be above a loaded chunk's highest level.
+[*]Fixed a cause of flickering zombies in isometric 3D by keeping character appearances available between frames. Some models may still appear late when a crowd first loads. Dense city blocks remain demanding.
+[/list]
 
 [h2]Features[/h2]
 [list]
@@ -20,23 +28,8 @@ Existing settings are retained. Restart the game completely after updating. Offl
 [*]Color grading: Use Viewpoint’s visual style in the original view, with adjustable strength, exposure, saturation and contrast.
 [*]Environmental effects: Independently enable Viewpoint water, grass, snow and tracks without enabling 3D models. Snow supports depth, footprints and partial burial of objects.
 [*]Optional 3D models: Integrates native roof hiding, wall cutaways, visibility shading and fading, with interaction support for doors, containers and wall switches.
-[*]Camera rotation: With 3D models enabled, hold the middle mouse button and move the mouse to rotate.
+[*]Camera rotation: With models and rotation enabled, hold the middle mouse button and move the mouse to rotate.
 [*]Independent settings: Toggle individual effects and retain your existing preferences.
-[/list]
-
-[h2]Requirements and Setup[/h2]
-Install and enable:
-[list]
-[*]Viewpoint
-[*]ZombieBuddy
-[*]Viewpoint Isometric Plus
-[/list]
-
-Enable it in the game's main-menu mod list and restart the game completely. It activates directly; no Viewpoint addon activation is required.
-
-Press Delete to open the Viewpoint menu:
-[list]
-[*]Options → Viewpoint Isometric Plus: Configure models, camera controls, shadows, color and environmental effects.
 [/list]
 
 Snow and tracks require existing snow in the world and a shader pack with its Snow setting above Off.
@@ -58,3 +51,4 @@ This permission applies to this mod's original contributions. The game, Viewpoin
 
 Workshop ID: 3842962628
 Mod ID: VPIsometricLighting
+Mod ID: VPIsometric3D

@@ -50,16 +50,16 @@ public final class NativeContainerHighlight {
             Object container = field(page, "coloredInv");
             if (container == null || !container.equals(field(page, "inventory"))
                     || Boolean.TRUE.equals(field(page, "isCollapsed"))) continue;
-            Object parent = GameAccess.call("zombie.inventory.ItemContainer", "getParent", container, new Class<?>[0]);
+            Object parent = GameAccess.call("zombie.inventory.ItemContainer", "getParent", container);
             if (parent == null) {
-                Object item = GameAccess.call("zombie.inventory.ItemContainer", "getContainingItem", container, new Class<?>[0]);
-                if (item != null) parent = GameAccess.call("zombie.inventory.InventoryItem", "getWorldItem", item, new Class<?>[0]);
+                Object item = GameAccess.call("zombie.inventory.ItemContainer", "getContainingItem", container);
+                if (item != null) parent = GameAccess.call("zombie.inventory.InventoryItem", "getWorldItem", item);
             }
             if (parent == null || GameAccess.type("zombie.characters.IsoPlayer").isInstance(parent)) continue;
             boolean highlighted = (Boolean) GameAccess.call(OBJECT, "isHighlighted", parent, PLAYER, 0);
             boolean outlined = (Boolean) GameAccess.call(OBJECT, "isOutlineHighlight", parent, PLAYER, 0);
             if (!highlighted && !outlined) continue;
-            Object sq = GameAccess.call(OBJECT, "getSquare", parent, new Class<?>[0]);
+            Object sq = GameAccess.call(OBJECT, "getSquare", parent);
             if (sq == null) continue;
             object = parent; square = sq; fill = highlighted; edge = outlined;
             Object color = GameAccess.call(OBJECT, "getHighlightColor", parent, PLAYER, 0);
@@ -70,7 +70,7 @@ public final class NativeContainerHighlight {
                 outlineR = (packed & 255) / 255f; outlineG = (packed >>> 8 & 255) / 255f;
                 outlineB = (packed >>> 16 & 255) / 255f; outlineA = (packed >>> 24) / 255f;
             }
-            thickness = ((Number) GameAccess.call(OBJECT, "getOutlineThickness", parent, new Class<?>[0])).floatValue();
+            thickness = ((Number) GameAccess.call(OBJECT, "getOutlineThickness", parent)).floatValue();
             GameAccess.set("viewpoint.core.Frame", "lootObject", frame, parent);
             GameAccess.set("viewpoint.core.Frame", "lootSquare", frame, sq);
             GameAccess.set("viewpoint.core.Frame", "lootVehicle", frame,
@@ -87,13 +87,13 @@ public final class NativeContainerHighlight {
         if (object == null) return;
         mesh = (ChunkMeshData) GameAccess.call("viewpoint.world.ChunkCache", "meshOn", null,
                 new Class<?>[] { GameAccess.type("zombie.iso.IsoGridSquare") }, square);
-        int x = ((Number) GameAccess.call("zombie.iso.IsoGridSquare", "getX", square, new Class<?>[0])).intValue();
-        int y = ((Number) GameAccess.call("zombie.iso.IsoGridSquare", "getY", square, new Class<?>[0])).intValue();
+        int x = ((Number) GameAccess.call("zombie.iso.IsoGridSquare", "getX", square)).intValue();
+        int y = ((Number) GameAccess.call("zombie.iso.IsoGridSquare", "getY", square)).intValue();
         tile = Math.floorMod(y, 8) * 8 + Math.floorMod(x, 8);
-        List<?> objects = (List<?>) GameAccess.call("zombie.iso.IsoGridSquare", "getObjects", square, new Class<?>[0]);
+        List<?> objects = (List<?>) GameAccess.call("zombie.iso.IsoGridSquare", "getObjects", square);
         int index = objects.indexOf(object);
         objectId = index < 0 ? -1 : tile << 16 | index;
-        Object sprite = GameAccess.call(OBJECT, "getSprite", object, new Class<?>[0]);
+        Object sprite = GameAccess.call(OBJECT, "getSprite", object);
         int kind = sprite == null ? 0 : ((Number) GameAccess.call("viewpoint.visibility.Edges", "ownerKind", null,
                 new Class<?>[] { GameAccess.type(OBJECT), GameAccess.type("zombie.iso.sprite.IsoSprite") }, object, sprite)).intValue();
         owner = tile << 2 | Math.max(0, kind);

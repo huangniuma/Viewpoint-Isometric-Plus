@@ -165,15 +165,15 @@ public final class NativeTreeLighting {
         Object outline=GameAccess.field("zombie.iso.fboRenderChunk.FBORenderTrees","shader",null);
         Object nativeProgram=GameAccess.field("zombie.core.opengl.VBORenderer$Run","shaderProgram",run);
         if(outline!=null && nativeProgram
-                ==GameAccess.call("zombie.core.skinnedmodel.shader.Shader","getShaderProgram",outline,new Class<?>[0]))return -1;
+                ==GameAccess.call("zombie.core.skinnedmodel.shader.Shader","getShaderProgram",outline))return -1;
         // startRun binds this run's program immediately before renderRun. Keep a
         // fallback for external producers without a native program owner.
         int previous=nativeProgram==null?GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM)
-                :((Number)GameAccess.call("zombie.core.opengl.ShaderProgram","getShaderID",nativeProgram,new Class<?>[0])).intValue();
+                :((Number)GameAccess.call("zombie.core.opengl.ShaderProgram","getShaderID",nativeProgram)).intValue();
         // renderTree pushes its root once; bark, crown and stencil draws share it.
         if(!mvpReady) {
-            mvp.set((Matrix4f)GameAccess.call("zombie.core.opengl.MatrixStack","peek",projectionStack,new Class<?>[0]))
-                    .mul((Matrix4f)GameAccess.call("zombie.core.opengl.MatrixStack","peek",modelStack,new Class<?>[0]));
+            mvp.set((Matrix4f)GameAccess.call("zombie.core.opengl.MatrixStack","peek",projectionStack))
+                    .mul((Matrix4f)GameAccess.call("zombie.core.opengl.MatrixStack","peek",modelStack));
             mvpReady=true;
         }
         // Uniforms were bound once for this batch. Avoid per-tree frame setup or GPU reads.

@@ -11,7 +11,7 @@ public final class TreeModelScope {
         int previous=ACTIVE.get(), tag=0;
         if(GameAccess.type("zombie.iso.objects.IsoTree").isInstance(object))tag=TREE;
         else if(GameAccess.type("zombie.iso.IsoObject").isInstance(object)) {
-            Object sprite=GameAccess.call("zombie.iso.IsoObject","getSprite",object,new Class<?>[0]);
+            Object sprite=GameAccess.call("zombie.iso.IsoObject","getSprite",object);
             String name=sprite==null?null:(String)GameAccess.field("zombie.iso.sprite.IsoSprite","name",sprite);
             if(name!=null && (name.startsWith("f_bushes_") || name.startsWith("vegetation_ornamental_")))tag=BUSH;
         }

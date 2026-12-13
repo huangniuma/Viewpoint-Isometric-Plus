@@ -16,10 +16,10 @@ public final class IsometricControls {
     public static final String COLOR = PAGE + "/Color";
     public static final String ENVIRONMENT = PAGE + "/Environment";
     private static SettingsWindow.Button prepareButton, resetDirectionButton;
-    private static LiveSettings.Toggle enabledSetting, models, rotation, water, grass, snow, shadows, lightweightShadows, shadowPreload, style, frameGeneration;
+    private static LiveSettings.Toggle enabledSetting, lighting, models, rotation, water, grass, snow, shadows, lightweightShadows, shadowPreload, style, frameGeneration;
     private static LiveSettings.Number cutawayRange, shadowStrength, softness, distance, styleStrength, exposure, saturation, contrast;
     private static LiveSettings.Choice quality, frameGenerationRate;
-    private static volatile IsometricEffects effects = IsometricEffects.DEFAULT;
+    private static volatile IsometricEffects effects = Main.lighting() ? IsometricEffects.DEFAULT : IsometricEffects.OFF;
 
     @SuppressWarnings("unchecked")
     public static void exposeLibrary() {
@@ -33,7 +33,14 @@ public final class IsometricControls {
 
     public static IsometricEffects effects() { return effects; }
     public static boolean frameGeneration() { return frameGeneration != null && frameGeneration.get(); }
-    public static boolean shadowPreload() { return shadowPreload != null && shadowPreload.get(); }
+    public static boolean shadowPreload() { return effects != IsometricEffects.OFF && shadowPreload != null && shadowPreload.get(); }
+    static boolean lightingEnabled() { return Main.lighting() && (lighting == null || lighting.get()); }
+    private static boolean useModels() { return Main.models() && (!Main.lighting() || models.get()); }
+    static String selectedMode() {
+        if (enabledSetting == null || !enabledSetting.get()) return "Mod off";
+        if (useModels()) return lightingEnabled() ? "Full 3D" : "Lightweight 3D";
+        return lightingEnabled() ? "Original view with effects" : "Original view";
+    }
     public static float cutawayScale() {
         float percent = cutawayRange == null ? 100f : cutawayRange.get();
         return Float.isFinite(percent) ? Math.max(.5f, Math.min(2f, percent / 100f)) : 1f;
@@ -45,66 +52,84 @@ public final class IsometricControls {
 
     public static void tick() {
         if (prepareButton == null) {
+            Main.freeze();
             String place = PLACE;
-            enabledSetting = toggle("enabled", "Enable isometric enhancements", place, true);
+            enabledSetting = toggle("enabled", "Enable mod", place, true);
+            if (Main.models() && Main.lighting()) {
+                models = toggle("models", "Enable 3D models", place, false);
+                models.describe(IsometricText.localize("On: VP world models in isometric view. Off: original world appearance with optional shadows and color style. Saved automatically."));
+            }
+            if (Main.lighting()) {
+                lighting = toggle("lighting", "Lighting and environment effects", place, true);
+                lighting.describe(IsometricText.localize("Turn off for lightweight 3D or the original view. Keeps your effect settings. 3D still uses Viewpoint lighting, weather and snow."));
+            }
             frameGeneration = toggle("frameGeneration", "Frame generation", place, false);
             frameGeneration.describe(IsometricText.localize("Generates intermediate display frames in both original and 3D model modes. Requires Viewpoint's frame generation library and compatible hardware. Does not change simulation speed or Viewpoint's other-view setting. Saved automatically."));
             frameGenerationRate = LiveSettings.choice("vpiso.frameGenerationRate", IsometricText.localize("Frame generation base rate"), place,
                     new String[]{"game","30","40","50","60"},1);
             frameGenerationRate.shownAs(new String[]{IsometricText.localize("Follow game limit"),"30","40","50","60"});
             frameGenerationRate.describe(IsometricText.localize("Limits real frames only while isometric frame generation is running. 30 targets about 60 displayed frames with interpolation. Follow game limit keeps your existing cap; lower limits are respected. This does not increase simulation speed or rendering resolution. Saved automatically."));
-            models = toggle("models", "Enable 3D models", CAMERA, false);
-            models.describe(IsometricText.localize("On: VP world models in isometric view. Off: original world appearance with optional shadows and color style. Saved automatically."));
-            rotation = toggle("rotation", "Enable camera rotation", CAMERA, false);
-            rotation.describe(IsometricText.localize("Requires 3D models. Hold the middle mouse button and move the mouse to rotate, like OldPoint. Release to keep the angle and restore the cursor. Direction is saved automatically."));
-            cutawayRange = number("cutawayRange", "Rotated view cutaway range (%)", CAMERA, 50f, 200f, 10f, 100f);
-            cutawayRange.describe(IsometricText.localize("Adjusts the oval that hides buildings in front of the character in rotated isometric view. Larger values reveal a wider area. 100% keeps the original range. Saved automatically."));
-            RotationDrag.initialize();
-            water = toggle("water", "VP water effects", ENVIRONMENT, false);
-            water.describe(IsometricText.localize("Off: original water. On: VP waves and water shading. Works independently of 3D models. Saved automatically."));
-            grass = toggle("grass", "VP grass in isometric view", ENVIRONMENT, false);
-            grass.describe(IsometricText.localize("Shows VP's grass in either model mode, including wind and trampling. Uses VP World / Grass quality and style; Grass must not be Off. Saved automatically."));
-            snow = toggle("snow", "Viewpoint snow and tracks", ENVIRONMENT, false);
-            snow.describe(IsometricText.localize("Adds Viewpoint's accumulated ground snow and footprints to the original world appearance. Uses Viewpoint World / Snow quality; Snow must not be Off. 3D mode keeps its existing snow settings. Saved automatically."));
-            shadows = toggle("shadows", "Sun, moon and lamp shadows", SHADOWS, true);
-            shadows.describe(IsometricText.localize("Controls VP sun, moon, lamp, flashlight and headlight shadows in both model modes, including lightweight mode. Light quality follows the selected VP shader pack."));
-            lightweightShadows = toggle("lightweightShadows", "Lightweight dynamic shadows", SHADOWS, false);
-            lightweightShadows.describe(IsometricText.localize("Only characters, zombies, animals, vehicles, trees, buildings and placed inventory items cast dynamic shadows. Other surfaces still receive shadows. Works in both model modes; requires dynamic shadows. Saved automatically."));
-            shadowPreload = toggle("shadowPreload", "Shadow preload optimization", SHADOWS, true);
-            shadowPreload.describe(IsometricText.localize("Prioritizes Viewpoint preload for the native shadow capture area or the 3D viewport. Native shadow background building follows VP Game / Loading ahead / Its building a frame (ms), instead of expanding with the backlog. Nearby immediate builds and overdue multiplayer chunks keep priority. Saved automatically."));
-            shadowStrength = number("shadowStrength", "Shadow strength", SHADOWS, 0f, 1f, .05f, .55f);
-            softness = number("softness", "Shadow softness", SHADOWS, 0f, 3f, .25f, 1f);
-            distance = number("distance", "Shadow distance (tiles)", SHADOWS, 16f, 128f, 8f, 64f);
-            quality = LiveSettings.choice("vpiso.quality", IsometricText.localize("Shadow quality"), SHADOWS,
-                    new String[] { "low", "medium", "high" }, 1);
-            quality.shownAs(new String[] { IsometricText.localize("Low"), IsometricText.localize("Medium"), IsometricText.localize("High") });
-            style = toggle("style", "VP color style", COLOR, true);
-            style.describe(IsometricText.localize("Enhances contrast and colors without changing the original models. With 3D models on, adjusts VP lighting colors."));
-            styleStrength = number("styleStrength", "Style strength", COLOR, 0f, 1f, .05f, 1f);
-            exposure = number("exposure", "Exposure", COLOR, .25f, 3f, .05f, 1f);
-            saturation = number("saturation", "Saturation", COLOR, 0f, 2f, .05f, 1f);
-            contrast = number("contrast", "Contrast", COLOR, .5f, 2f, .05f, 1f);
+            if (Main.models()) {
+                rotation = toggle("rotation", "Enable camera rotation", CAMERA, false);
+                rotation.describe(IsometricText.localize("Requires 3D models. Hold the middle mouse button and move the mouse to rotate, like OldPoint. Release to keep the angle and restore the cursor. Direction is saved automatically."));
+                cutawayRange = number("cutawayRange", "Rotated view cutaway range (%)", CAMERA, 50f, 200f, 10f, 100f);
+                cutawayRange.describe(IsometricText.localize("Adjusts the oval that hides buildings in front of the character in rotated isometric view. Larger values reveal a wider area. 100% keeps the original range. Saved automatically."));
+                RotationDrag.initialize();
+            }
+            if (Main.lighting()) {
+                water = toggle("water", "VP water effects", ENVIRONMENT, false);
+                water.describe(IsometricText.localize("Off: original water. On: VP waves and water shading. Works independently of 3D models. Saved automatically."));
+                grass = toggle("grass", "VP grass in isometric view", ENVIRONMENT, false);
+                grass.describe(IsometricText.localize("Shows VP's grass in either model mode, including wind and trampling. Uses VP World / Grass quality and style; Grass must not be Off. Saved automatically."));
+                snow = toggle("snow", "Viewpoint snow and tracks", ENVIRONMENT, false);
+                snow.describe(IsometricText.localize("Adds Viewpoint's accumulated ground snow and footprints to the original world appearance. Uses Viewpoint World / Snow quality; Snow must not be Off. 3D mode keeps its existing snow settings. Saved automatically."));
+                shadows = toggle("shadows", "Sun, moon and lamp shadows", SHADOWS, true);
+                shadows.describe(IsometricText.localize("With lighting and environment effects enabled, controls sun, moon, lamp, flashlight and headlight shadows in both views. Light quality follows the selected VP shader pack."));
+                lightweightShadows = toggle("lightweightShadows", "Lightweight dynamic shadows", SHADOWS, false);
+                lightweightShadows.describe(IsometricText.localize("Only characters, zombies, animals, vehicles, trees, buildings and placed inventory items cast dynamic shadows. Other surfaces still receive shadows. Works in both model modes; requires dynamic shadows. Saved automatically."));
+                shadowPreload = toggle("shadowPreload", "Shadow preload optimization", SHADOWS, true);
+                shadowPreload.describe(IsometricText.localize("Prioritizes Viewpoint preload for the native shadow capture area or the 3D viewport. Native shadow background building follows VP Game / Loading ahead / Its building a frame (ms), instead of expanding with the backlog. Nearby immediate builds and overdue multiplayer chunks keep priority. Saved automatically."));
+                shadowStrength = number("shadowStrength", "Shadow strength", SHADOWS, 0f, 1f, .05f, .55f);
+                softness = number("softness", "Shadow softness", SHADOWS, 0f, 3f, .25f, 1f);
+                distance = number("distance", "Shadow distance (tiles)", SHADOWS, 16f, 128f, 8f, 64f);
+                quality = LiveSettings.choice("vpiso.quality", IsometricText.localize("Shadow quality"), SHADOWS,
+                        new String[] { "low", "medium", "high" }, 1);
+                quality.shownAs(new String[] { IsometricText.localize("Low"), IsometricText.localize("Medium"), IsometricText.localize("High") });
+                style = toggle("style", "VP color style", COLOR, true);
+                style.describe(IsometricText.localize("Enhances contrast and colors without changing the original models. With 3D models on, adjusts VP lighting colors."));
+                styleStrength = number("styleStrength", "Style strength", COLOR, 0f, 1f, .05f, 1f);
+                exposure = number("exposure", "Exposure", COLOR, .25f, 3f, .05f, 1f);
+                saturation = number("saturation", "Saturation", COLOR, 0f, 2f, .05f, 1f);
+                contrast = number("contrast", "Contrast", COLOR, .5f, 2f, .05f, 1f);
+            }
             prepareButton = SettingsWindow.button(place, IsometricText.localize("Enable compatible graphics"),
                     IsometricText.localize("Keeps Default, Vivid, Somber, Library or True Weathers and the selected upscaler; otherwise selects Library. Disables SSR. Keeps both frame generation settings. Applies to Viewpoint graphics too."));
             prepareButton.beside("vpiso.enabled");
-            resetDirectionButton = SettingsWindow.button(CAMERA, IsometricText.localize("Restore original direction"),
-                    IsometricText.localize("Resets the saved camera direction. Keeps the rotation, model and effect switches as selected."));
+            if (Main.models()) {
+                resetDirectionButton = SettingsWindow.button(CAMERA, IsometricText.localize("Restore original direction"),
+                        IsometricText.localize("Resets the saved camera direction. Keeps the rotation, model and effect switches as selected."));
+            }
             SettingsWindow.panel(place, IsometricControls::drawSettings);
-            SettingsWindow.panel(CAMERA, () -> ImGui.textWrapped(IsometricText.localize("Camera rotation requires 3D models. Y Walk To, building, dismantling and placement keep the selected camera angle and use the mouse position in that view.")));
-            SettingsWindow.panel(SHADOWS, () -> ImGui.textWrapped(IsometricText.localize("Native mode preserves indoor lamps and existing window light. Dynamic shadows replace separate native shadow blobs and known embedded sprite shadows while available.")));
+            if (Main.models()) SettingsWindow.panel(CAMERA, () -> ImGui.textWrapped(IsometricText.localize("Camera rotation requires 3D models. Y Walk To, building, dismantling and placement keep the selected camera angle and use the mouse position in that view.")));
+            if (Main.lighting()) SettingsWindow.panel(SHADOWS, () -> ImGui.textWrapped(IsometricText.localize("Native mode preserves indoor lamps and existing window light. Dynamic shadows replace separate native shadow blobs and known embedded sprite shadows while available.")));
         }
-        if (resetDirectionButton.take()) {
+        if (resetDirectionButton != null && resetDirectionButton.take()) {
             RotationDrag.reset();
         }
         IsometricBridge.setEnabled(enabledSetting.get());
-        IsometricBridge.setModelsEnabled(models.get());
-        RotationCamera.configureYaw(rotation.get(), RotationDrag.yawDegrees());
-        effects = new IsometricEffects(shadows.get(), shadowStrength.get(), softness.get(), distance.get(),
-                1024 << quality.get(), style.get(), styleStrength.get(), exposure.get(), saturation.get(), contrast.get(), water.get(), grass.get(), lightweightShadows.get(), snow.get());
+        IsometricBridge.setModelsEnabled(useModels());
+        if (rotation != null) RotationCamera.configureYaw(rotation.get(), RotationDrag.yawDegrees());
+        IsometricEffects current = effects;
+        if (!lightingEnabled()) {
+            if (current != IsometricEffects.OFF) effects = IsometricEffects.OFF;
+        } else if (current == IsometricEffects.OFF || !matches(current)) {
+            effects = new IsometricEffects(shadows.get(), shadowStrength.get(), softness.get(), distance.get(),
+                    1024 << quality.get(), style.get(), styleStrength.get(), exposure.get(), saturation.get(), contrast.get(),
+                    water.get(), grass.get(), lightweightShadows.get(), snow.get());
+        }
         if (prepareButton.take()) {
             try {
-                String selected = ((ShaderPack) GameAccess.call("viewpoint.platform.Graphics", "inUse", null,
-                        new Class<?>[0])).id;
+                String selected = ((ShaderPack) GameAccess.call("viewpoint.platform.Graphics", "inUse", null)).id;
                 if (!IsometricShaders.supports(selected)) selected = "library";
                 put("graphics.mode", "Modern");
                 put("graphics.pack", selected);
@@ -118,6 +143,15 @@ public final class IsometricControls {
                 error.printStackTrace(System.out);
             }
         }
+    }
+
+    // A queued frame owns its immutable values. Only publish a new record after an edit.
+    private static boolean matches(IsometricEffects e) {
+        return e.shadows() == shadows.get() && e.shadowStrength() == shadowStrength.get()
+                && e.softness() == softness.get() && e.distance() == distance.get() && e.resolution() == (1024 << quality.get())
+                && e.style() == style.get() && e.styleStrength() == styleStrength.get() && e.exposure() == exposure.get()
+                && e.saturation() == saturation.get() && e.contrast() == contrast.get() && e.water() == water.get()
+                && e.grass() == grass.get() && e.lightweightShadows() == lightweightShadows.get() && e.snow() == snow.get();
     }
 
     private static LiveSettings.Toggle toggle(String key, String label, String place, boolean initial) {
@@ -137,7 +171,9 @@ public final class IsometricControls {
         boolean pushed = IsometricText.pushFont();
         try {
             ImGui.separator();
-            ImGui.textWrapped(IsometricText.localize("3D models off keeps the original world. Grass, accumulated snow and tracks, water effects, shadows and color style have independent switches. Changes are saved automatically."));
+            if (!Main.models()) ImGui.textWrapped(IsometricText.localize("For 3D models, enable Viewpoint Isometric 3D in the mod list and restart the game."));
+            else if (!Main.lighting()) ImGui.textWrapped(IsometricText.localize("3D only. To add shadows, color and environmental effects, enable Viewpoint Isometric Plus and restart the game."));
+            else ImGui.textWrapped(IsometricText.localize("3D models off keeps the original world. Grass, accumulated snow and tracks, water effects, shadows and color style have independent switches. Changes are saved automatically."));
             ImGui.textWrapped(IsometricText.localize("Shadows and 3D models support Default, Vivid, Somber, Library and True Weathers. FSR 3, XeSS and DLSS use Viewpoint's resolution settings and hardware requirements. Frame generation has its own switch here. SSR must be off. Original world appearance stays at native resolution."));
         } finally {
             if (pushed) ImGui.popFont();

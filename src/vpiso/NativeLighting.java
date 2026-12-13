@@ -18,7 +18,6 @@ import viewpoint.render.SceneData;
 public final class NativeLighting {
     private static final String FRAME="viewpoint.render.FrameUniforms", CONTEXT="viewpoint.render.FrameContext";
     private static final String RENDERER="viewpoint.render.WorldRenderer", TARGETS="viewpoint.render.Targets";
-    private static final Class<?>[] NONE={};
     private static final Pattern INCLUDE=Pattern.compile("^\\s*#include\\s+\"([^\"]+)\"\\s*$");
     private static final Pattern LAMP_VISIBILITY=Pattern.compile("\\bfloat\\s+lampVisibility\\s*\\(");
     private static final Pattern SHADE_SHARED=Pattern.compile("\\bvec3\\s+shadeShared\\s*\\(([^)]*)\\)");
@@ -436,7 +435,7 @@ public final class NativeLighting {
             if(context.pipeline.atmosphere)call("viewpoint.render.AirLuts","bind",air);
             if(context.pipeline.clouds)call("viewpoint.render.CloudNoise","bind",cloudNoise);
             GameAccess.call("viewpoint.render.WeatherMap","bind",weather,new Class<?>[]{boolean.class},true);
-            GameAccess.call("viewpoint.render.FloorPlan","bind",plan,NONE);
+            GameAccess.call("viewpoint.render.FloorPlan","bind",plan);
             GameAccess.call("viewpoint.render.NearLight","uniforms",near,new Class<?>[]{GlProgram.class},program);
             GL13.glActiveTexture(GL13.GL_TEXTURE0+6);GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY,map);
             GL13.glActiveTexture(GL13.GL_TEXTURE0+30);GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY,0);
@@ -466,6 +465,6 @@ public final class NativeLighting {
         }
     }
 
-    private static void call(String type,String method,Object target) {GameAccess.call(type,method,target,NONE);}
+    private static void call(String type,String method,Object target) {GameAccess.call(type,method,target);}
     private NativeLighting() {}
 }

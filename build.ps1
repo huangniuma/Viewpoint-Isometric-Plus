@@ -29,24 +29,6 @@ if ((Test-Path -LiteralPath $buildDirectory) -and
 }
 New-Item -ItemType Directory -Force -Path $buildDirectory | Out-Null
 
-function Reset-GeneratedDirectory([string]$Name) {
-    if ($Name -notin @('classes', 'compile-stubs')) { throw "Unexpected generated directory: $Name" }
-    $target = [IO.Path]::GetFullPath((Join-Path $buildDirectory $Name))
-    $expected = [IO.Path]::GetFullPath((Join-Path $projectDirectory "build/$Name"))
-    if ($target -ne $expected -or !(Split-Path -Parent $target).Equals($buildDirectory, [StringComparison]::OrdinalIgnoreCase)) {
-        throw "Refusing to remove a directory outside build: $target"
-    }
-    if (Test-Path -LiteralPath $target) {
-        $items = @(Get-Item -LiteralPath $target -Force) + @(Get-ChildItem -LiteralPath $target -Recurse -Force)
-        $links = $items |
-            Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }
-        if ($links) { throw "Generated directory contains a link or junction: $target" }
-        Remove-Item -LiteralPath $target -Recurse -Force
-    }
-    New-Item -ItemType Directory -Path $target | Out-Null
-    return $target
-}
-
 if (!$CompilerJar) {
     $toolDirectory = Join-Path $buildDirectory 'tools'
     New-Item -ItemType Directory -Force -Path $toolDirectory | Out-Null
@@ -67,30 +49,10 @@ if ((Get-FileHash -LiteralPath $CompilerJar -Algorithm SHA256).Hash -ne $compile
     throw "Use ECJ $compilerVersion with SHA-256 $compilerSHA256."
 }
 
-$classDirectory = Reset-GeneratedDirectory 'classes'
-$stubDirectory = Reset-GeneratedDirectory 'compile-stubs'
-$stubSources = @(Get-ChildItem -LiteralPath (Join-Path $projectDirectory 'compile-stubs') -Filter '*.java' -Recurse | Sort-Object FullName | ForEach-Object FullName)
-& $java -jar $CompilerJar --release 17 -encoding UTF-8 -cp $gameJar -d $stubDirectory @stubSources
-if ($LASTEXITCODE -ne 0) { throw 'Compilation ABI build failed.' }
-
-$compilePath = "$stubDirectory;$ViewpointJar;$ZombieBuddyJar;$gameJar"
-$sources = @(Get-ChildItem -LiteralPath (Join-Path $projectDirectory 'src') -Filter '*.java' -Recurse | Sort-Object FullName | ForEach-Object FullName)
-& $java -jar $CompilerJar --release 17 -encoding UTF-8 -cp $compilePath -d $classDirectory @sources
-if ($LASTEXITCODE -ne 0) { throw 'Addon compilation failed.' }
-$rendererJar = Join-Path $buildDirectory 'VPIsometricLighting.jar'
-& $jar --create --file $rendererJar -C $classDirectory vpiso
-if ($LASTEXITCODE -ne 0) { throw 'Renderer packaging failed.' }
-
-[ordered]@{
-    checkpoint = '132'
-    version = '0.2.51'
-    stagedOnly = $true
-    compiledFor = 'Java 17'
-    compilerVersion = $compilerVersion
-    compilerSHA256 = $compilerSHA256
-    artifactSHA256 = (Get-FileHash -LiteralPath $rendererJar -Algorithm SHA256).Hash
-    viewpointSHA256 = (Get-FileHash -LiteralPath $ViewpointJar -Algorithm SHA256).Hash
-    gameSHA256 = (Get-FileHash -LiteralPath $gameJar -Algorithm SHA256).Hash
-    zombieBuddySHA256 = (Get-FileHash -LiteralPath $ZombieBuddyJar -Algorithm SHA256).Hash
-} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $buildDirectory 'manifest.json') -Encoding utf8
-Write-Host "Staged $rendererJar"
+$builder = Join-Path $projectDirectory 'dev-tools/build_pair.py'
+$log = @(& python -B -X utf8 $builder $GameDirectory $ViewpointJar $ZombieBuddyJar $CompilerJar)
+if ($LASTEXITCODE -ne 0) { throw 'Module compilation failed. Inspect the newest build/pair-* logs.' }
+$log | ForEach-Object { Write-Host $_ }
+$pair = Join-Path $buildDirectory $log[0]
+if (!(Test-Path -LiteralPath (Join-Path $pair 'manifest.json') -PathType Leaf)) { throw 'Build manifest missing' }
+Write-Output $pair

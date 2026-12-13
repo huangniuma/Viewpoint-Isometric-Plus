@@ -1,9 +1,12 @@
 # Viewpoint Isometric Plus / Viewpoint 等距增强
 
-Version / 版本：0.2.51
+Version / 版本：0.3.0
 
-Authors / 作者：Hesin, GPT6  
+Authors / 作者：Hesin, GPT6
+
 AI-assisted writing / AI 辅助撰稿：ChatGPT
+
+[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842962628) · [0.3.0 ZIP](https://github.com/huangniuma/Viewpoint-Isometric-Plus/releases/tag/v0.3.0) · [Build instructions / 构建说明](BUILDING.md)
 
 在《僵尸毁灭工程》原版等距视角中使用 Viewpoint 的阴影、色彩、水面、草地以及积雪与足迹，并可选择开启 3D 模型与视角旋转。各项效果可独立设置，保留已有配置。
 
@@ -11,13 +14,15 @@ Use Viewpoint shadows, color, water, grass, accumulated snow and tracks in Proje
 
 ## 启用与设置 / Activation and settings
 
-1. 启用 Viewpoint、ZombieBuddy 和本模组，然后完全重启游戏。 / Enable Viewpoint, ZombieBuddy and this mod, then restart the game completely.
-2. 在游戏主页启用后即可使用，无需在 Viewpoint 的附加模组中再次启用。 / Enabling it in the game's main-menu mod list activates it directly.
-3. 在 **Delete → 选项 → Viewpoint 等距增强** 调整全部设置。 / Configure all features in **Delete → Options → Viewpoint Isometric Plus**.
+启用 Viewpoint 0.1.7 和 ZombieBuddy 2.3.4 后，在模组列表中选择下列组合。更改后完全重启游戏。按 Delete，在「选项 → Viewpoint 等距增强」调整设置。旧版玩家如需 3D，请加选第二项。原有偏好保留。
 
-独立页面分为常规、模型与视角、阴影、色彩、环境和关于。设置会自动保存；总开关控制等距增强功能，已有配置保持不变。
+Enable Viewpoint 0.1.7 and ZombieBuddy 2.3.4. Choose a combination below and restart the game completely. Press Delete and open Options → Viewpoint Isometric Plus. Existing users who want models must also enable the second entry. Saved preferences carry over.
 
-The dedicated page has General, Models and camera, Shadows, Color, Environment and About tabs. Settings save automatically. The master switch controls isometric enhancements; existing preferences are retained.
+| 模组 / Mod | 功能 / Behavior |
+| --- | --- |
+| Viewpoint Isometric Plus · `VPIsometricLighting` | 原版外观加增强光影与环境效果 / Original appearance with lighting and environmental effects |
+| Viewpoint Isometric 3D · `VPIsometric3D` | 轻量 3D 和可选旋转，使用基础光照和原版水面 / Models and optional rotation with basic lighting and native water |
+| 双开 / Both | 在设置中启用 3D 模型即可叠加光影，新配置默认原版外观 / Turn on Enable 3D models for combined effects. New profiles start in the original view. |
 
 ## 功能 / Features
 
@@ -30,9 +35,9 @@ The dedicated page has General, Models and camera, Shadows, Color, Environment a
 
 ## 兼容 / Compatibility
 
-已验证环境：Project Zomboid 42.22.2、Viewpoint 0.1.7、ZombieBuddy 2.3.0。支持 Default / Modern、Vivid、Somber、Library 和 True Weathers。可使用「启用兼容图像配置」调整受支持的图像配置。
+适配 Project Zomboid 42.22.2、Viewpoint 0.1.7 和 ZombieBuddy 2.3.4。保留 True Weathers 和 Project Reflections 适配，本次未实测这两项及联机。Viewpoint 的 JAR 更新后如摘要改变，模组会停用并在日志提示。
 
-Verified environment: Project Zomboid 42.22.2, Viewpoint 0.1.7 and ZombieBuddy 2.3.0. Supported packs: Default / Modern, Vivid, Somber, Library and True Weathers. Use Enable compatible graphics to apply a supported configuration.
+Targets Project Zomboid 42.22.2, Viewpoint 0.1.7 and ZombieBuddy 2.3.4. True Weathers, Project Reflections and multiplayer have not been retested for this update. The mod disables itself and writes a log message if the Viewpoint JAR hash changes.
 
 普通联机仅需按 Viewpoint 和 ZombieBuddy 的安装要求在客户端启用。本模组的 Java 文件位于客户端目录，专用服务器会跳过加载；不增加网络包、不替代原版权限或动作校验。本地分屏仍沿用原有支持边界。断线重进或切换存档会清理上一会话的临时状态，并保留设置。
 
@@ -47,6 +52,12 @@ The internal mod ID `VPIsometricLighting` and saved `vpiso.*` keys are retained.
 允许所有人修改、二次创作和再发布本模组，无需另行申请许可。授权适用于本模组的原创内容；第三方内容仍遵循各自的许可。详见 [LICENSE](LICENSE) 与 [NOTICE.md](NOTICE.md)。
 
 Everyone may modify, create derivative works from, and redistribute this mod, including publishing modified versions, without requesting further permission. This covers the mod's original contributions; third-party content retains its own terms. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
+
+## 0.3.0
+
+- 拆分为两个独立启用的模块，保留设置和旧光影 ID。修正原版阴影图集遗漏、移动镜头微抖和 3D 外观缓存反复重建引发的僵尸闪烁。优化高楼区视野采集。首次加载的角色仍可能延迟显示。
+- Two independently selectable modules retain settings and the existing lighting ID. Fixes cover late sprite shadow masks, camera jitter and zombie flicker caused by repeated appearance resets. Tall-building visibility capture skips redundant work. Initial model loading can still cause gaps.
+- 运行 `./build.ps1` 在 `build/pair-*` 单独编译两个客户端 JAR，不会自动覆盖上传内容。需要 Python 3.12、JDK 21、ECJ 3.44.0 与本机游戏和前置模组。 / Run `./build.ps1` to stage both client JARs in `build/pair-*`. Requires Python 3.12, JDK 21, ECJ 3.44.0, the game and the dependencies above.
 
 ## 0.2.51
 

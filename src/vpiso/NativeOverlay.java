@@ -338,11 +338,7 @@ public final class NativeOverlay {
                 int unpack=GL11.glGetInteger(org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
                 GL11.glPushClientAttrib(GL11.GL_CLIENT_PIXEL_STORE_BIT);
                 try {
-                    org.lwjgl.opengl.GL15.glBindBuffer(org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER,0);
-                    for(int state:new int[]{GL11.GL_UNPACK_ROW_LENGTH,GL11.GL_UNPACK_SKIP_ROWS,GL11.GL_UNPACK_SKIP_PIXELS,
-                            GL11.GL_UNPACK_SWAP_BYTES,GL11.GL_UNPACK_LSB_FIRST,GL12.GL_UNPACK_IMAGE_HEIGHT,GL12.GL_UNPACK_SKIP_IMAGES})
-                        GL11.glPixelStorei(state,0);
-                    GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT,1);
+                    resetUnpack();
                     visiblePixels.clear();
                     for(int i=0;i<64*64;i++)visiblePixels.put(relightMask.pixels[i]).put(relightMask.exterior[i]);
                     visiblePixels.flip();
@@ -357,11 +353,7 @@ public final class NativeOverlay {
                 int unpack=GL11.glGetInteger(org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
                 GL11.glPushClientAttrib(GL11.GL_CLIENT_PIXEL_STORE_BIT);
                 try {
-                    org.lwjgl.opengl.GL15.glBindBuffer(org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER,0);
-                    for(int state:new int[]{GL11.GL_UNPACK_ROW_LENGTH,GL11.GL_UNPACK_SKIP_ROWS,GL11.GL_UNPACK_SKIP_PIXELS,
-                            GL11.GL_UNPACK_SWAP_BYTES,GL11.GL_UNPACK_LSB_FIRST,GL12.GL_UNPACK_IMAGE_HEIGHT,GL12.GL_UNPACK_SKIP_IMAGES})
-                        GL11.glPixelStorei(state,0);
-                    GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT,1);
+                    resetUnpack();
                     boolean initial=wallOwners==0;
                     if(initial) {
                         wallOwners=GL11.glGenTextures();GL11.glBindTexture(GL11.GL_TEXTURE_2D,wallOwners);
@@ -461,5 +453,14 @@ public final class NativeOverlay {
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
         return name;
+    }
+
+    private static final int[] UNPACK_STATES={GL11.GL_UNPACK_ROW_LENGTH,GL11.GL_UNPACK_SKIP_ROWS,GL11.GL_UNPACK_SKIP_PIXELS,
+            GL11.GL_UNPACK_SWAP_BYTES,GL11.GL_UNPACK_LSB_FIRST,GL12.GL_UNPACK_IMAGE_HEIGHT,GL12.GL_UNPACK_SKIP_IMAGES};
+
+    private static void resetUnpack() {
+        org.lwjgl.opengl.GL15.glBindBuffer(org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER,0);
+        for(int state:UNPACK_STATES)GL11.glPixelStorei(state,0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT,1);
     }
 }

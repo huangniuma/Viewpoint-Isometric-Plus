@@ -12,7 +12,7 @@ public final class ShaderPreparation {
         // exact original objects so cache keys and runtime shader sources do not change.
         for (int i = 0; i < 2; i++) {
             ShaderPacks.Active active = (ShaderPacks.Active) GameAccess.call(
-                    "viewpoint.platform.AheadPlan$Setting", "pack", settings.get(i), new Class<?>[0]);
+                    "viewpoint.platform.AheadPlan$Setting", "pack", settings.get(i));
             if (!active.pack.id.equals(requested)) return settings;
         }
         System.out.println("[VPISO] shader preparation: " + requested + "; current configurations 2/"

@@ -87,8 +87,8 @@ public final class NativeSnowMaterial {
             Object targets=GameAccess.field("viewpoint.render.WorldRenderer","targets",null);
             bind(84,(Integer)GameAccess.field("viewpoint.render.Targets","noise2d",targets));
             bind(80,(Integer)GameAccess.field("viewpoint.render.Targets","water",targets));
-            GameAccess.call("viewpoint.render.RainTextures","bind",GameAccess.field("viewpoint.render.Targets","rainTextures",targets),new Class<?>[0]);
-            GameAccess.call("viewpoint.render.ToneLut","bind",GameAccess.field("viewpoint.render.Targets","toneLut",targets),new Class<?>[0]);
+            GameAccess.call("viewpoint.render.RainTextures","bind",GameAccess.field("viewpoint.render.Targets","rainTextures",targets));
+            GameAccess.call("viewpoint.render.ToneLut","bind",GameAccess.field("viewpoint.render.Targets","toneLut",targets));
             light.set("uExposure",((Number)GameAccess.call("viewpoint.render.EyeMeter","exposure",null,new Class<?>[]{FrameContext.class},context)).floatValue());
             light.setInt("uAlbedo",9);light.setInt("uNormal",10);light.setInt("uEngineLight",11);light.setInt("uDepth",12);
             light.setInt("vpIsoSnowNativeColor",16);light.setInt("vpIsoSnowNativeWeight",17);

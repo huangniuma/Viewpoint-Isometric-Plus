@@ -43,7 +43,7 @@ public final class RotationDrag {
                 && !(Boolean) GameAccess.staticCall("zombie.GameTime", "isGamePaused")
                 && !(Boolean) GameAccess.staticCall("zombie.ui.UIManager", "isModalVisible")
                 && !(Boolean) GameAccess.call("zombie.core.Core", "isDoingTextEntry",
-                        GameAccess.staticCall("zombie.core.Core", "getInstance"), new Class<?>[0])
+                        GameAccess.staticCall("zombie.core.Core", "getInstance"))
                 && !(Boolean) GameAccess.field("viewpoint.platform.ImGuiFrame", "wantsMouse", null);
         if (!held || !allowed || waitForRelease) {
             if (window != 0L) release(current);
@@ -86,7 +86,7 @@ public final class RotationDrag {
         originX = X[0]; originY = Y[0];
         previousMode = GLFW.glfwGetInputMode(current, GLFW.GLFW_CURSOR);
         Object core = GameAccess.staticCall("zombie.core.Core", "getInstance");
-        previousCursor = (Boolean) GameAccess.call("zombie.core.Core", "isDisplayCursor", core, new Class<?>[0]);
+        previousCursor = (Boolean) GameAccess.call("zombie.core.Core", "isDisplayCursor", core);
         GLFW.glfwSetInputMode(current, GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_DISABLED);
         GLFW.glfwGetCursorPos(current, X, Y);
         previousX = X[0]; window = current; readAt = 0L; target = yaw;

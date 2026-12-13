@@ -49,7 +49,10 @@ public final class IsoCameraMath {
         eye[2] = tz - dz * DISTANCE;
         projection.setPerspective(2f * (float) Math.atan(fit.halfHeight / DISTANCE),
                 (float) width / height, NEAR, FAR);
-        view.setLookAt(eye[0], eye[1], eye[2], tx, 0f, tz, 0f, 1f, 0f);
+        // Keep the basis independent of the pan. Subtracting the distant eye in float
+        // quantizes small shifts before the view matrix even reaches the renderer.
+        view.setLookAt(0f, 0f, 0f, dx, DY, dz, 0f, 1f, 0f)
+                .m32(-DISTANCE).translate(-tx, 0f, -tz);
     }
 
     /** Conservative sphere/frustum test in the same scene space as matrices(). */

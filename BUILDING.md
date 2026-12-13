@@ -1,6 +1,6 @@
 # Build and CPU smoke verification
 
-Use Windows PowerShell 5.1 or PowerShell 7 and a JDK with `java` and `jar` on `PATH` (tested with JDK 21). Install Project Zomboid 42.22.2, Viewpoint 0.1.7 and ZombieBuddy separately. The game runtime in `jre64/bin/java.exe` runs the smoke probes against the game's real dependency classes.
+Install Python 3.12. Use Windows PowerShell 5.1 or PowerShell 7 and a JDK with `java` and `jar` on `PATH` (tested with JDK 21). Install Project Zomboid 42.22.2, Viewpoint 0.1.7 and ZombieBuddy 2.3.4 or later separately. The game runtime in `jre64/bin/java.exe` runs the smoke probes against the game's real dependency classes.
 
 Set the three required dependency paths for your installation:
 
@@ -22,11 +22,11 @@ The build uses Eclipse ECJ **3.44.0**, targeting Java 17 bytecode while reading 
 
 For an offline build, provide that exact compiler with `$buildInputs.CompilerJar = 'C:\Tools\ecj-3.44.0.jar'`. The checksum is checked for supplied compilers too. Dependencies and generated files stay outside version control; the compiler and game/mod JARs are not redistributed with this repository.
 
-Outputs are staged as `build/VPIsometricLighting.jar` and `build/manifest.json`. The manifest records compiler and input/output hashes. Build scripts never copy these outputs into `Contents/` or a game installation. Rebuilding removes only the generated `build/classes` and `build/compile-stubs` directories after checking their targets; linked output directories are rejected.
+Every build creates a fresh `build/pair-*` directory containing `VPIsometricLighting.jar`, `VPIsometric3D.jar`, a manifest, per-module class trees, a source ownership map and a shared-class digest list. The builder checks common classes for byte equality. It leaves the gameplay files under `Contents/` unchanged. For the exact published hashes use the same JDK, ECJ and game dependencies as the release.
 
-The renderer JAR packages only `vpiso/`. Since 0.2.48 there is no managed Viewpoint addon entry or companion entry JAR; activation follows the game mod list. `addon-src/` retains the historical SDK entry source and is not compiled or packaged. `compile-stubs/` contains compilation ABI declarations and is excluded from production JARs and the smoke runtime classpath.
+`src/vpiso` contains common code and two model-only helpers selected by `dev-tools/build_pair.py`. `src/vpisolight` and `src/vpiso3d` supply the separate entry points. The original lighting ID remains valid. `addon-src/` retains historical SDK source. Compilation stubs stay out of both JARs and the smoke runtime.
 
-`Smoke.ps1` rebuilds the addon and compiles its two probes from source. `CameraProbe` checks camera projection, singular inputs and culling using the game's JOML. `LinkageProbe` runs JVM verification and reflects every renderer class, then checks the supported Viewpoint fingerprint and initial rendering scopes. Viewpoint 0.1.7 is pinned to SHA-256 `8d0d5a73227d3ba0724cab076f621435ebaed8ed2c73bfaf7d32a90b0a249e1f`; another build fails the compatibility check. These checks do not launch or attach to the game, create a GPU context, or measure game performance.
+`Smoke.ps1` rebuilds both modules and compiles its two probes from source. `CameraProbe` checks camera projection, singular inputs and culling using the game's JOML. `LinkageProbe` runs JVM verification and reflects all classes in each module separately, then checks the supported Viewpoint fingerprint and initial rendering scopes. Viewpoint 0.1.7 is pinned to SHA-256 `8d0d5a73227d3ba0724cab076f621435ebaed8ed2c73bfaf7d32a90b0a249e1f`; another build fails the compatibility check. These checks do not launch or attach to the game, create a GPU context, or measure game performance.
 
 The CPU smoke check does not initialize the private Viewpoint retirement adapter or exercise its fence, allocation-pressure or GL behavior. Those paths were checked with separate local weaving and GPU regressions; they remain outside this portable smoke suite.
 

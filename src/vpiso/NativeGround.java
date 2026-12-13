@@ -47,8 +47,8 @@ public final class NativeGround {
 
     /** Native room/roof lighting is already present; walls use their visible owner-square side. */
     public static boolean receivesSun(zombie.iso.IsoObject object) {
-        Object square=GameAccess.call("zombie.iso.IsoObject","getSquare",object,new Class<?>[0]);
-        return square!=null && (Boolean)GameAccess.call("zombie.iso.IsoGridSquare","isOutside",square,new Class<?>[0]);
+        var square=object.getSquare();
+        return square!=null && square.isOutside();
     }
     private static Surface output;
     private static Surface samplingSource;
@@ -115,9 +115,8 @@ public final class NativeGround {
     public static void queueFloor(float level) { queue(floorCommand(level)); }
     /** Immutable metadata follows the exact native floor draw, including render-square overrides. */
     public static void queueFloor(zombie.iso.IsoObject object) {
-        Object square=GameAccess.call("zombie.iso.IsoObject","getRenderSquare",object,new Class<?>[0]);
-        if(square==null) { queue(OBJECT);return; }
-        queue(floorCommand(((Number)GameAccess.field("zombie.iso.IsoGridSquare","z",square)).floatValue()));
+        var square=object.getRenderSquare();
+        queue(square==null ? OBJECT : floorCommand(square.z));
     }
     public static void queueWall(boolean value) { queue(value ? WALL : OBJECT); }
     public static void queueSource(NativeSource source) {queue(new Command(source));}
@@ -136,11 +135,8 @@ public final class NativeGround {
         int axis=shaper instanceof zombie.iso.sprite.shapers.WallShaperW?1
                 :shaper instanceof zombie.iso.sprite.shapers.WallShaperN?2
                 :direction==zombie.iso.IsoDirections.W?1:direction==zombie.iso.IsoDirections.N?2:0;
-        Object square=GameAccess.call("zombie.iso.IsoObject","getRenderSquare",object,new Class<?>[0]);
-        if(axis==0 || square==null) { queue(WALL);return; }
-        queue(new Command(7,((Number)GameAccess.field("zombie.iso.IsoGridSquare","z",square)).floatValue(),
-                ((Number)GameAccess.field("zombie.iso.IsoGridSquare","x",square)).intValue(),
-                ((Number)GameAccess.field("zombie.iso.IsoGridSquare","y",square)).intValue(),axis));
+        var square=object.getRenderSquare();
+        queue(axis==0 || square==null ? WALL : new Command(7,square.z,square.x,square.y,axis));
     }
     public static void setFloor(boolean value) { floor=value; occluder=!value;wallOwner=0; program(GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM)); }
     public static void setWall(boolean value) { floor=false; occluder=true;wallOwner=1; program(GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM)); }
@@ -226,9 +222,7 @@ public final class NativeGround {
         return id;
     }
     private static void queue(Command drawer) {
-        GameAccess.call("zombie.core.SpriteRenderer", "drawGeneric",
-                GameAccess.field("zombie.core.SpriteRenderer", "instance", null),
-                new Class<?>[]{GameAccess.type("zombie.core.textures.TextureDraw$GenericDrawer")}, drawer);
+        zombie.core.SpriteRenderer.instance.drawGeneric(drawer);
     }
 
     public static void begin() { begin(false); }
@@ -316,7 +310,7 @@ public final class NativeGround {
         if (surface==null) return;
         surface.frame=frame;
         Object depth=GameAccess.field(chunk.getClass().getName(), "depth", chunk);
-        int id=((Number)GameAccess.call("zombie.core.textures.Texture", "getID", depth, new Class<?>[0])).intValue();
+        int id=((Number)GameAccess.call("zombie.core.textures.Texture", "getID", depth)).intValue();
         CHUNKS.put(id,surface);
     }
     public static void chunkEnd() {
@@ -358,7 +352,7 @@ public final class NativeGround {
             }
         }
         Object depth=GameAccess.field("zombie.core.textures.TextureDraw", "tex1", draw);
-        int id=depth==null ? 0 : ((Number)GameAccess.call("zombie.core.textures.Texture", "getID", depth, new Class<?>[0])).intValue();
+        int id=depth==null ? 0 : ((Number)GameAccess.call("zombie.core.textures.Texture", "getID", depth)).intValue();
         Surface surface=CHUNKS.get(id);
         Surface destination=SURFACES.get(framebuffer);
         if(surface!=null && destination!=null && surface!=destination) {
@@ -497,7 +491,7 @@ public final class NativeGround {
         } finally {GL13.glActiveTexture(active);}
     }
     public static void destroy(Object framebuffer) {
-        int id=((Number)GameAccess.call("zombie.core.textures.TextureFBO","getBufferId",framebuffer,new Class<?>[0])).intValue();
+        int id=((Number)GameAccess.call("zombie.core.textures.TextureFBO","getBufferId",framebuffer)).intValue();
         if(id==0) return;
         GameAccess.call("zombie.core.opengl.RenderThread","invokeOnRenderContext",null,new Class<?>[]{Runnable.class},
                 (Runnable)()->release(id));

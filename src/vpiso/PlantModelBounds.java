@@ -19,7 +19,7 @@ public final class PlantModelBounds {
             if((flags&(TreeModelScope.TREE|TreeModelScope.BUSH))==0)continue;
             Object model=GameAccess.field("viewpoint.world.Recipe$Op","model",op);
             if(model!=null)models.put(((Number)GameAccess.field("viewpoint.render.PackModel","index",model)).intValue(),
-                    (float[])GameAccess.call("viewpoint.render.PackModel","bounds",model,new Class<?>[0]));
+                    (float[])GameAccess.call("viewpoint.render.PackModel","bounds",model));
         }
         Map<Owner,float[]> groups=new HashMap<>();
         Owner[] owners=new Owner[count];
