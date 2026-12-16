@@ -41,16 +41,23 @@ public final class NativeOverlay {
         uniform float shadowStrength;
         uniform int shadowsOn;
         """ + NativeStyle.GLSL + NativeOwnerMetadata.GLSL + NativeSourceSurface.GLSL + """
-        vec3 vpIsoProxyRatio(vec4 surface,vec4 normal) {
+        // Resolve the receiver before evaluating the pack. Keeping a single
+        // foreground lighting call also avoids inlining the whole pack for each
+        // possible wall, mesh, canopy and tabletop branch.
+        bool vpIsoProxyReceiver(vec4 surface,vec4 normal,out vec3 at,out vec3 n,out vec3 solar,
+                                out float base,out float outdoors) {
+          at=surface.xyz;n=normal.xyz;solar=at;
+          base=normal.a*2.4494896-uSceneOrigin.y;outdoors=step(0.0,surface.a);
           if(abs(abs(surface.a)-6.0)<.1) {
             vec2 travel=texture(nativeSolar,uv).rg;
             vec3 ray=normalize(vec3(-inverseNative[2].x,inverseNative[2].z*2.4494896,-inverseNative[2].y));
-            vec3 solar=surface.xyz+ray*travel.x+normalize(uSunDir)*travel.y;
-            return vpIsoLightingRatio(surface.xyz,normal.xyz,step(0.0,surface.a),normal.a*2.4494896-uSceneOrigin.y,solar);
+            solar=at+ray*travel.x+normalize(uSunDir)*travel.y;
+            return true;
           }
-          if(abs(abs(surface.a)-5.0)<.1)
-            return vpIsoLightingRatio(surface.xyz,vec3(0,1,0),step(0.0,surface.a),normal.a*2.4494896-uSceneOrigin.y,surface.xyz+normal.xyz);
-          return dot(normal.xyz,normal.xyz)>.5?vpIsoLightingRatio(surface.xyz,normal.xyz,step(0.0,surface.a),normal.a*2.4494896-uSceneOrigin.y):vec3(1);
+          if(abs(abs(surface.a)-5.0)<.1) {
+            n=vec3(0,1,0);solar=at+normal.xyz;return true;
+          }
+          return dot(n,n)>.5;
         }
         bool vpIsoTableReceiver(vec3 pixel,vec3 ray,vec2 key,vec3 lo,vec3 hi,float base,out vec3 at) {
           at=vec3(0.0);
@@ -144,66 +151,65 @@ public final class NativeOverlay {
                 floorColor=ground*vpIsoLightingRatio(floorPos,vec3(0,1,0),metadataOn!=0?-1.0:step(0.0,surface.a));
               vec3 body=color.rgb-ground;
               vec3 bodyRatio=vec3(1);
-              bool physical=abs(surface.a)>.5 && (abs(surface.a)<1.5 || abs(surface.a)>2.5);
-              bool uncertainWall=metadataOn!=0 && !decoded && nativeOwner.r<0.0 && nativeOwner.r>=-1.002*nativeOwner.a;
-              bool sourceResolved=false;
-              if(sourceId>=2) {
-                vec3 at,n,solar;vec2 key;
-                float base;
-                vec3 ray=normalize(vec3(-inverseNative[2].x,inverseNative[2].z*2.4494896,-inverseNative[2].y));
-                if(vpIsoSourceReceiver(sourceId,pos,ray,at,n,solar,base,key)) {
-                  vec2 proxyKey=texture(nativeSolar,uv).zw;
-                  vec4 source=vpIsoSourceRecord(sourceId,0);
-                  vec3 root=vec3(-source.x-uSceneOrigin.x,base,-source.y-uSceneOrigin.z);
-                  vec3 lo=root+vpIsoSourceRecord(sourceId,1).xyz,hi=root+vpIsoSourceRecord(sourceId,2).xyz;
-                  bool keyed=key.y>0.0 && all(equal(key,proxyKey));
-                  // Procedural ordinary meshes have no packed key. Retain their
-                  // real side normals and position only inside this source's bounds.
-                  bool procedural=(source.w==3.0 || source.w==5.0) && proxyKey.y==0.0 && abs(surface.a)<1.5
-                      && all(greaterThanEqual(surface.xyz,lo-vec3(.025))) && all(lessThanEqual(surface.xyz,hi+vec3(.025)));
-                  // A multi-tile tabletop's illustration can cross its model-part
-                  // boundary. A real upward face at this owner's exact top/level
-                  // corroborates the same plane even when the adjacent part owns
-                  // that face. Keep its physical point instead of snapping down
-                  // to the current part's bounding-box side.
-                  vec4 proxyNormal=texture(nativeNormals,uv);
-                  bool continuousTop=(source.w==3.0 || source.w==5.0) && proxyKey.y>0.0 && abs(surface.a)<1.5
-                      && proxyNormal.y>.99 && abs(surface.y-hi.y)<.002
-                      && abs(proxyNormal.a*2.4494896-uSceneOrigin.y-base)<.002;
-                  vec3 tableAt=vec3(0.0);
-                  if(source.w==5.0 && vpIsoTableReceiver(pos,ray,key,lo,hi,base,tableAt))
-                    bodyRatio=vpIsoLightingRatio(tableAt,vec3(0,1,0),-1.0,base);
-                  else
-                    bodyRatio=physical && (keyed || procedural || continuousTop)?vpIsoProxyRatio(surface,proxyNormal):
-                        vpIsoLightingRatio(at,n,-1.0,base,solar);
-                  sourceResolved=true;
-                }
-              } else if(wallPixel) {
-                // Source wall IDs and two moments travel through the exact native
-                // artwork draw/filter. A different foreground cannot borrow the
-                // nearest plant proxy; mixed/fading/unknown walls stay native.
-                int id=ownerCode.y;
-                if(id>=2 && id<1024) {
-                  vec4 wall=texelFetch(vpIsoNativeWalls,ivec2(int(id),0),0);
-                  if(wall.w==1.0 || wall.w==2.0) {
-                    int axis=wall.w==1.0?0:2;
-                    vec3 ray=vec3(-inverseNative[2].x,inverseNative[2].z*2.4494896,-inverseNative[2].y);
-                    float plane=-(axis==0?wall.x:wall.y)-uSceneOrigin[axis];
-                    if(abs(ray[axis])>1.0e-6) {
-                      vec3 at=pos+ray*((plane-pos[axis])/ray[axis]);
-                      float height=at.y+uSceneOrigin.y-wall.z*2.4494896;
-                      // The native wall mask supplies the finite visible extent.
-                      if(height>=-.08 && height<=2.5294896) {
-                        vec3 n=axis==0?vec3(-1,0,0):vec3(0,0,-1);
-                        if(dot(n,vpIsoLightingEye-at)<0.0)n=-n;
-                        bodyRatio=vpIsoLightingRatio(at,n,-1.0,wall.z*2.4494896-uSceneOrigin.y);
+              if(any(notEqual(body,vec3(0)))) {
+                bool physical=abs(surface.a)>.5 && (abs(surface.a)<1.5 || abs(surface.a)>2.5);
+                bool uncertainWall=metadataOn!=0 && !decoded && nativeOwner.r<0.0 && nativeOwner.r>=-1.002*nativeOwner.a;
+                bool resolved=false,useProxy=physical && !wallPixel && !uncertainWall;
+                vec3 at,n,solar;float base,outdoors=-1.0;
+                if(sourceId>=2) {
+                  vec2 key;
+                  vec3 ray=normalize(vec3(-inverseNative[2].x,inverseNative[2].z*2.4494896,-inverseNative[2].y));
+                  vec3 lo,hi;float kind;
+                  if(vpIsoSourceReceiver(sourceId,pos,ray,at,n,solar,base,key,lo,hi,kind)) {
+                    vec2 proxyKey=texture(nativeSolar,uv).zw;
+                    bool keyed=key.y>0.0 && all(equal(key,proxyKey));
+                    // Procedural ordinary meshes have no packed key. Retain their
+                    // real side normals and position only inside this source's bounds.
+                    bool procedural=(kind==3.0 || kind==5.0) && proxyKey.y==0.0 && abs(surface.a)<1.5
+                        && all(greaterThanEqual(surface.xyz,lo-vec3(.025))) && all(lessThanEqual(surface.xyz,hi+vec3(.025)));
+                    // A multi-tile tabletop's illustration can cross its model-part
+                    // boundary. A real upward face at this owner's exact top/level
+                    // corroborates the same plane even when the adjacent part owns
+                    // that face. Keep its physical point instead of snapping down
+                    // to the current part's bounding-box side.
+                    vec4 proxyNormal=texture(nativeNormals,uv);
+                    bool continuousTop=(kind==3.0 || kind==5.0) && proxyKey.y>0.0 && abs(surface.a)<1.5
+                        && proxyNormal.y>.99 && abs(surface.y-hi.y)<.002
+                        && abs(proxyNormal.a*2.4494896-uSceneOrigin.y-base)<.002;
+                    vec3 tableAt=vec3(0.0);
+                    if(kind==5.0 && vpIsoTableReceiver(pos,ray,key,lo,hi,base,tableAt)) {
+                      at=solar=tableAt;n=vec3(0,1,0);useProxy=false;
+                    } else useProxy=physical && (keyed || procedural || continuousTop);
+                    resolved=true;
+                  }
+                } else if(wallPixel) {
+                  // Source wall IDs and two moments travel through the exact native
+                  // artwork draw/filter. A different foreground cannot borrow the
+                  // nearest plant proxy; mixed/fading/unknown walls stay native.
+                  int id=ownerCode.y;
+                  if(id>=2 && id<1024) {
+                    vec4 wall=texelFetch(vpIsoNativeWalls,ivec2(int(id),0),0);
+                    if(wall.w==1.0 || wall.w==2.0) {
+                      int axis=wall.w==1.0?0:2;
+                      vec3 ray=vec3(-inverseNative[2].x,inverseNative[2].z*2.4494896,-inverseNative[2].y);
+                      float plane=-(axis==0?wall.x:wall.y)-uSceneOrigin[axis];
+                      if(abs(ray[axis])>1.0e-6) {
+                        at=pos+ray*((plane-pos[axis])/ray[axis]);
+                        float height=at.y+uSceneOrigin.y-wall.z*2.4494896;
+                        // The native wall mask supplies the finite visible extent.
+                        if(height>=-.08 && height<=2.5294896) {
+                          n=axis==0?vec3(-1,0,0):vec3(0,0,-1);
+                          if(dot(n,vpIsoLightingEye-at)<0.0)n=-n;
+                          solar=at;base=wall.z*2.4494896-uSceneOrigin.y;resolved=true;
+                        }
                       }
                     }
                   }
                 }
+                if(useProxy)
+                  resolved=vpIsoProxyReceiver(surface,texture(nativeNormals,uv),at,n,solar,base,outdoors);
+                if(resolved)bodyRatio=vpIsoLightingRatio(at,n,outdoors,base,solar);
               }
-              if(!sourceResolved && physical && !wallPixel && !uncertainWall)
-                bodyRatio=vpIsoProxyRatio(surface,texture(nativeNormals,uv));
               color.rgb=mix(ground,floorColor,fade)+body*mix(vec3(1),bodyRatio,fade);
             } else if(d>0.0 && d<1.0) {
               vec3 ground=clamp(texture(nativeGround,uv).rgb,vec3(0.0),color.rgb);

@@ -1,11 +1,11 @@
 name=Viewpoint Isometric Plus
 id=VPIsometricLighting
 author=Hesin, GPT6
-modversion=0.3.1
+modversion=0.3.2
 description=Dynamic shadows, color, water, grass, snow and tracks in the original isometric view. Enable Viewpoint Isometric 3D as well for models.
 poster=poster.png
 versionMin=42.22
-versionMax=42.22
+versionMax=42.23
 require=\Viewpoint,\ZombieBuddy
 ZBVersionMin=2.3.4
 javaJarFile=media/java/client/VPIsometricLighting.jar

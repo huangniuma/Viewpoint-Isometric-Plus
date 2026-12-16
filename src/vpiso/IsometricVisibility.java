@@ -36,7 +36,9 @@ public final class IsometricVisibility {
     // No visibility decision survives a capture, player change or square replacement.
     static final class CaptureQueries {
         final IdentityHashMap<Object, SquareDecision> squares = new IdentityHashMap<>();
-        final IdentityHashMap<Object, ObjectDecision> objects = new IdentityHashMap<>();
+        // The common allowed, unforced player-zero decision needs only the
+        // square reference itself. Other cases carry the full record.
+        final IdentityHashMap<Object, Object> objects = new IdentityHashMap<>();
         ObjectDecision last;
         void clear() { squares.clear(); objects.clear(); last = null; }
     }
@@ -118,7 +120,9 @@ public final class IsometricVisibility {
                     api, cutaways, cell, playerIndex, k));
             scene.meshModelSquares[index] = visible.squares;
             Set<Integer> hiddenPacked = visible.hiddenObjects;
-            int[] modelObjects = (int[]) GameAccess.field(
+            // If every tile is visible there are no packed-only exclusions.
+            // Keep the per-object hidden set, including partially cut walls.
+            int[] modelObjects = visible.squares == -1L ? null : (int[]) GameAccess.field(
                     "viewpoint.render.ChunkMeshData", "modelObjects", mesh);
             if (modelObjects != null) for (int object : modelObjects) {
                 // VP keeps a wall model if either side of its edge is visible. A native
@@ -211,10 +215,16 @@ public final class IsometricVisibility {
     private static boolean allowObject(Bindings api, Object square, Object object, int player, boolean forced) {
         CaptureQueries queries = QUERIES.get();
         if (queries == null || object == null) return classifyObject(api, square, object, player, forced);
-        ObjectDecision prior = queries.objects.get(object);
-        if (prior != null && prior.square == square && prior.player == player && prior.forced == forced)
-            return prior.allowed;
+        Object cached = queries.objects.get(object);
+        boolean local = player == 0 && !forced && square != null;
+        if (local && cached == square) return true;
+        if (cached instanceof ObjectDecision prior && prior.square == square
+                && prior.player == player && prior.forced == forced) return prior.allowed;
         boolean allowed = classifyObject(api, square, object, player, forced);
+        if (local && allowed) {
+            queries.objects.put(object, square);
+            return true;
+        }
         // Adjacent objects can share the immutable result, never the classification itself.
         ObjectDecision last = queries.last;
         if (last == null || last.square != square || last.player != player || last.forced != forced || last.allowed != allowed)
@@ -307,6 +317,15 @@ public final class IsometricVisibility {
         for (int page = 0; page < mesh.first.length; page++) {
             int firstRun = coarse ? mesh.pageRuns[page] : 0;
             int lastRun = coarse ? mesh.pageRuns[page + 1] : 1;
+            // Ordered page spans let adjacent runs share a cursor. External
+            // meshes may have unordered or overlapping spans, so validate the
+            // start order and advance only past fully consumed intervals.
+            int spanStart = pageSpans == null ? 0 : pageSpans[page];
+            int spanEnd = pageSpans == null ? 0 : pageSpans[page + 1];
+            boolean ordered = lastRun - firstRun > 1 && spanEnd - spanStart > 8;
+            for (int i = spanStart + 1; ordered && i < spanEnd; i++)
+                ordered = spans[i * 3 + 1] >= spans[i * 3 - 2];
+            int cursor = spanStart, previousFirst = Integer.MIN_VALUE;
             for (int run = firstRun; run < lastRun; run++) {
                 int owner = coarse ? mesh.runs[run * 3] : -1;
                 int first = coarse ? mesh.runs[run * 3 + 1] : mesh.first[page];
@@ -320,8 +339,14 @@ public final class IsometricVisibility {
                 if (pageSpans != null) {
                     // VP's object spans retain exact object ownership even when its
                     // coarser runs merge neighbours or omit a cap's square owner.
-                    for (int span = pageSpans[page]; span < pageSpans[page + 1]; span++) {
+                    if (ordered) {
+                        if (first < previousFirst) cursor = spanStart;
+                        previousFirst = first;
+                        while (cursor < spanEnd && spans[cursor * 3 + 1] + spans[cursor * 3 + 2] <= first) cursor++;
+                    }
+                    for (int span = cursor; span < spanEnd; span++) {
                         int cut = spans[span * 3 + 1], cutEnd = cut + spans[span * 3 + 2];
+                        if (ordered && cut >= end) break;
                         if (cutEnd <= first || cut >= end) continue;
                         int object = spans[span * 3];
                         boolean hidden = object >= 0 && (object >>> 16) < 64

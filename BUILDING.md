@@ -1,6 +1,13 @@
 # Build and CPU smoke verification
 
-Install Python 3.12. Use Windows PowerShell 5.1 or PowerShell 7 and a JDK with `java` and `jar` on `PATH` (tested with JDK 21). Install Project Zomboid 42.22.2, Viewpoint 0.1.7 and ZombieBuddy 2.3.4 or later separately. The game runtime in `jre64/bin/java.exe` runs the smoke probes against the game's real dependency classes.
+Install Python 3.12. Use Windows PowerShell 5.1 or PowerShell 7 and a JDK with `java` and `jar` on `PATH` (tested with JDK 21). The 0.3.2 release build used Project Zomboid 42.23.0, Viewpoint 0.1.7.2 and ZombieBuddy 2.3.4. Install these dependencies separately. The game runtime in `jre64/bin/java.exe` runs the smoke probes against the game's real dependency classes.
+
+The builder and the add-on check the SHA-256 digest of `Viewpoint.jar`. The older combination passed offline regression checks.
+
+| Project Zomboid | Viewpoint | SHA-256 of `Viewpoint.jar` |
+| --- | --- | --- |
+| 42.23.0 | 0.1.7.2 | `5094c574ec906308dfdad8fbba67c63ba7dbbb2364f1647093fa43772082c485` |
+| 42.22.2 | 0.1.7 | `8d0d5a73227d3ba0724cab076f621435ebaed8ed2c73bfaf7d32a90b0a249e1f` |
 
 Set the three required dependency paths for your installation:
 
@@ -26,7 +33,9 @@ Every build creates a fresh `build/pair-*` directory containing `VPIsometricLigh
 
 `src/vpiso` contains common code and two model-only helpers selected by `dev-tools/build_pair.py`. `src/vpisolight` and `src/vpiso3d` supply the separate entry points. The original lighting ID remains valid. `addon-src/` retains historical SDK source. Compilation stubs stay out of both JARs and the smoke runtime.
 
-`Smoke.ps1` rebuilds both modules and compiles its two probes from source. `CameraProbe` checks camera projection, singular inputs and culling using the game's JOML. `LinkageProbe` runs JVM verification and reflects all classes in each module separately, then checks the supported Viewpoint fingerprint and initial rendering scopes. Viewpoint 0.1.7 is pinned to SHA-256 `8d0d5a73227d3ba0724cab076f621435ebaed8ed2c73bfaf7d32a90b0a249e1f`; another build fails the compatibility check. These checks do not launch or attach to the game, create a GPU context, or measure game performance.
+Both modules ship the same client script, `src/lua/client/VPISO_BuildEvent.lua`. If you edit it, copy it to `42/media/lua/client/` in each module under `Contents/mods/`. The Java build leaves those copies untouched. For a manual installation, keep each module's `mod.info`, JAR and Lua script together.
+
+`Smoke.ps1` rebuilds both modules and compiles its two probes from source. `CameraProbe` checks camera projection, singular inputs and culling using the game's JOML. `LinkageProbe` runs JVM verification and reflects all classes in each module separately, then checks the supported Viewpoint fingerprint and initial rendering scopes. These checks do not run the Lua script, launch or attach to the game, create a GPU context, or measure game performance.
 
 The CPU smoke check does not initialize the private Viewpoint retirement adapter or exercise its fence, allocation-pressure or GL behavior. Those paths were checked with separate local weaving and GPU regressions; they remain outside this portable smoke suite.
 

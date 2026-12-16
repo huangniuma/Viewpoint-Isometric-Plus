@@ -1,3 +1,9 @@
+# 0.3.2
+
+减少等距光照绘制时的重复查询和 3D 物件处理的临时分配，保留地面投影、树冠透明度与鼠标拾取。适配游戏 42.23.0 和 Viewpoint 0.1.7.2 的区块绘制、楼层遮挡与建造光标。请一起更新两个等距组件，按原有选项启用并完全重启游戏。
+
+Reduced repeated lighting queries and temporary allocations while processing 3D objects. Ground shadows, tree fading and mouse selection retain their existing behavior. Updated chunk rendering, floor visibility and the building cursor for game 42.23.0 with Viewpoint 0.1.7.2. Update both isometric modules together, keep your preferred combination enabled and restart the game completely.
+
 # 0.3.1
 
 修复与鸣朝角色包 0.7.52 同时启用时，模型和玻璃着色器编译失败、Viewpoint 无法启动的问题。保留角色发光与眼部流光效果。两个等距组件请一起更新，完全退出游戏后重新启动。

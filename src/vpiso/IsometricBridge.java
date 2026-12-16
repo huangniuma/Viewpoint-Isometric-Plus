@@ -65,11 +65,25 @@ public final class IsometricBridge {
     private static boolean groundPrepared;
     private static boolean groundGrass;
     private static volatile boolean groundRequested;
+    // 42.23 renders IsoCell through FBORenderCell unconditionally. On 42.22
+    // the setting is mutable, so cache the field only, never its value.
+    private static final class ChunkRenderer {
+        static final java.lang.reflect.Field OPTION = option();
+        private static java.lang.reflect.Field option() {
+            try { return zombie.core.PerformanceSettings.class.getField("fboRenderChunk"); }
+            catch (NoSuchFieldException removed) { return null; }
+        }
+    }
+    static boolean chunkRendererEnabled() {
+        try { return ChunkRenderer.OPTION == null || ChunkRenderer.OPTION.getBoolean(null); }
+        catch (IllegalAccessException error) { throw new IllegalStateException(error); }
+    }
+
     public static boolean shadowPreloadAllowed() {
         return Main.compatible && enabled && !failed && !View.enabled && IsometricControls.shadowPreload()
                 && IsometricControls.effects().needsShadows() && BuildPin.supported()
                 && ShaderPacks.active() != null && requestedBlockReason() == null
-                && (modelsEnabled || zombie.core.PerformanceSettings.fboRenderChunk)
+                && (modelsEnabled || chunkRendererEnabled())
                 && SplitScreen.count((Object[]) GameAccess.field("zombie.characters.IsoPlayer", "players", null)) <= 1;
     }
     public static float shadowPreloadYaw() { return modelsEnabled ? RotationCamera.yawDegrees() : 0f; }
@@ -96,7 +110,7 @@ public final class IsometricBridge {
                 && ((Number)GameAccess.field("zombie.iso.IsoCamera$FrameState", "playerIndex",
                     GameAccess.field("zombie.iso.IsoCamera", "frameState", null))).intValue()==0
                 && GameAccess.staticCall("zombie.iso.IsoCamera", "getCameraCharacter")!=null
-                && (Boolean)GameAccess.field("zombie.core.PerformanceSettings","fboRenderChunk",null);
+                && chunkRendererEnabled();
         if (!active) nativeShadowsReady=false;
         NativeSpriteShadows.prepare(active && effects.needsShadows() && nativeShadowsReady);
         NATIVE_GROUND.set(active);
@@ -261,7 +275,7 @@ public final class IsometricBridge {
         if (failed) return "Viewpoint Isometric Plus stopped after a rendering error. Restart the game after checking console.txt.";
         if (View.enabled) return "Viewpoint Isometric Plus is armed. Return to isometric view with VP's O key.";
         String blocked = requestedBlockReason();
-        if (blocked == null && !modelsEnabled && !(Boolean) GameAccess.field("zombie.core.PerformanceSettings", "fboRenderChunk", null))
+        if (blocked == null && !modelsEnabled && !chunkRendererEnabled())
             blocked = "native chunk renderer is required";
         if (blocked != null) return "Dynamic shadows unavailable: " + blocked;
         return modelsEnabled ? (modelSceneReady ? "Dynamic shadows: active." : "Dynamic shadows: waiting for scene.") : nativeShadowStatus;
@@ -359,7 +373,7 @@ public final class IsometricBridge {
             if (character == null || SplitScreen.count((Object[]) GameAccess.field("zombie.characters.IsoPlayer", "players", null)) > 1) return;
             boolean generation = wantsGeneration && frameGenerationAllowed();
             String blocked = selected.needsShadows() || selected.grass() || selected.snow() ? requestedBlockReason() : null;
-            if (selected.needsShadows() && !(Boolean) GameAccess.field("zombie.core.PerformanceSettings", "fboRenderChunk", null)) {
+            if (selected.needsShadows() && !chunkRendererEnabled()) {
                 blocked = "native chunk renderer is required";
             }
             IsometricEffects effects = blocked == null ? selected : new IsometricEffects(false, selected.shadowStrength(),

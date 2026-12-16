@@ -19,7 +19,7 @@ Keep the familiar controls and screen layout while enjoying dynamic shadows, col
 Snow and tracks require existing snow in the world and a shader pack with its Snow setting above Off.
 
 [h2]Compatibility[/h2]
-Designed for Project Zomboid 42.22.2. Requires Viewpoint 0.1.7 and ZombieBuddy 2.3.4 or later.
+Use Viewpoint 0.1.7.2 with game 42.23.0, or Viewpoint 0.1.7 with game 42.22.2. Both require ZombieBuddy 2.3.4 or later.
 Includes compatibility work for Default / Modern, Vivid, Somber, Library, True Weathers, PZO and Project Reflections. Available effects depend on your selected shader and model resource packs.
 
 For better shadows in the original isometric view, install additional compatible Viewpoint model packs. More complete and accurate object models help shadows follow object shapes more closely, even with this mod’s 3D model display turned off.

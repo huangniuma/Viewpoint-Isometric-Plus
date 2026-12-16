@@ -15,6 +15,19 @@ import viewpoint.render.SceneData;
 /** Frame-owned source alpha and exact mouse ownership for the model camera's colour passes. */
 public final class NativeObjectState {
     private static final int UNIT = 147, STORAGE = 6;
+    // A mesh owner is (tile << 16) | objectIndex. Reuse only the boxed
+    // number for common indices. The render pass still reads the current key
+    // and resolves the current frame's sample, even if the mesh was edited.
+    private static final Integer[] OWNER_KEYS = new Integer[64 * 16];
+    static {
+        for (int tile = 0; tile < 64; tile++)
+            for (int i = 0; i < 16; i++) OWNER_KEYS[tile * 16 + i] = tile << 16 | i;
+    }
+
+    private static Integer ownerKey(int owner) {
+        if ((owner & ~0x003f000f) != 0) return owner;
+        return OWNER_KEYS[(owner >>> 16) * 16 + (owner & 15)];
+    }
     private static final int ASSIST_RADIUS = 6, PICK_RADIUS = 48;
     private static final int PICK_WIDTH = PICK_RADIUS * 2 + 1, PICK_PIXELS = PICK_WIDTH * PICK_WIDTH;
     // Render-thread only: collect the previous frame instead of waiting for its drawer's
@@ -24,6 +37,9 @@ public final class NativeObjectState {
     private static final ThreadLocal<NativeObjectState> RENDER = new ThreadLocal<>();
     private static volatile Pick latest;
     private static volatile long pickGeneration;
+    // A crown override uses sample identity. Trees always keep their own
+    // entries, as do all wall, pick, fade and character records.
+    private static final Sample OPAQUE = new Sample(1f, 0);
     private final IdentityHashMap<Object, Sample> sources = new IdentityHashMap<>();
     // A native alpha callback may record a sample or start another capture.
     private long sourceRevision;
@@ -80,7 +96,7 @@ public final class NativeObjectState {
         NativeObjectState state=CAPTURE.get();
         if(state==null || state.frame!=frame)return;
         Sample sample=state.sources.get(tree);
-        if(sample!=null)state.crowns.put(sample,0x04000000 | Math.round(Math.max(0f,Math.min(1f,alpha))*255f)<<16);
+        if(sample!=null && sample!=OPAQUE)state.crowns.put(sample,0x04000000 | Math.round(Math.max(0f,Math.min(1f,alpha))*255f)<<16);
     }
 
     /** Reuse the game's actual alpha step, once per source and captured frame. */
@@ -120,7 +136,7 @@ public final class NativeObjectState {
     }
 
     private Sample sample(Object source, float alpha) {
-        if (source == null) return new Sample(1f, 0);
+        if (source == null) return OPAQUE;
         Sample old = sources.get(source);
         if (old != null) return old;
         return recordSample((zombie.iso.IsoObject) source, alpha);
@@ -156,7 +172,8 @@ public final class NativeObjectState {
             int tile = (square.x & 7) | (square.y & 7) << 3;
             id |= ((faces << 6 | tile) + 1) << 16;
         }
-        Sample sample = new Sample(alpha, id);
+        Sample sample = id == 0 && alpha == 1f && !(nativeObject instanceof zombie.iso.objects.IsoTree)
+                ? OPAQUE : new Sample(alpha, id);
         remember(nativeObject, sample);
         if (candidate) {
             ids.add(nativeObject);
@@ -190,8 +207,8 @@ public final class NativeObjectState {
         Map<Integer, Sample> samples = new HashMap<>();
         int[] spans = (int[]) GameAccess.field("viewpoint.render.ChunkMeshData", "spans", mesh);
         int[] packed = (int[]) GameAccess.field("viewpoint.render.ChunkMeshData", "modelObjects", mesh);
-        if (spans != null) for (int i = 0; i < spans.length; i += 3) samples.put(spans[i], null);
-        if (packed != null) for (int owner : packed) samples.put(owner, null);
+        if (spans != null) for (int i = 0; i < spans.length; i += 3) samples.put(ownerKey(spans[i]), null);
+        if (packed != null) for (int owner : packed) samples.put(ownerKey(owner), null);
         for (Map.Entry<Integer, Sample> entry : samples.entrySet()) {
             int owner = entry.getKey();
             if (owner < 0 || owner >>> 16 >= 64) continue;
@@ -249,12 +266,12 @@ public final class NativeObjectState {
             int[] spans = (int[]) GameAccess.field("viewpoint.render.ChunkMeshData", "spans", mesh);
             int[] packed = (int[]) GameAccess.field("viewpoint.render.ChunkMeshData", "modelObjects", mesh);
             if (spans != null && mesh.arenaFirst >= 0) for (int i = 0; i < spans.length; i += 3) {
-                Sample sample = objects.get(spans[i]);
+                Sample sample = objects.get(ownerKey(spans[i]));
                 if (needed(sample) && spans[i + 2] > 0)
                     addRange(0, mesh.arenaFirst + spans[i + 1], mesh.arenaFirst + spans[i + 1] + spans[i + 2], sample);
             }
             if (packed != null) for (int i = 0; i < packed.length; i++) {
-                Sample sample = objects.get(packed[i]);
+                Sample sample = objects.get(ownerKey(packed[i]));
                 if (needed(sample)) {
                     int slot = MeshSlots.slot(mesh, i);
                     addRange(1, slot, slot + 1, sample);
@@ -411,10 +428,16 @@ public final class NativeObjectState {
 
     /** Only ordinary actionable objects get the small screen-space selection assist. */
     private static boolean interactive(Object source) {
-        if ((Boolean) GameAccess.field("zombie.iso.IsoObject", "noPicking", source)) return false;
-        for (String name : new String[] { "IsoLightSwitch", "IsoDoor", "IsoWindow", "IsoWindowFrame", "IsoCurtain", "IsoThumpable", "IsoWorldInventoryObject" })
-            if (GameAccess.type("zombie.iso.objects." + name).isInstance(source)) return true;
-        return GameAccess.call("zombie.iso.IsoObject", "getContainer", source) != null;
+        zombie.iso.IsoObject object = (zombie.iso.IsoObject) source;
+        if (object.noPicking) return false;
+        return object instanceof zombie.iso.objects.IsoLightSwitch
+                || object instanceof zombie.iso.objects.IsoDoor
+                || object instanceof zombie.iso.objects.IsoWindow
+                || object instanceof zombie.iso.objects.IsoWindowFrame
+                || object instanceof zombie.iso.objects.IsoCurtain
+                || object instanceof zombie.iso.objects.IsoThumpable
+                || object instanceof zombie.iso.objects.IsoWorldInventoryObject
+                || object.getContainer() != null;
     }
 
     public static Object picked(Object original) {
@@ -571,7 +594,7 @@ public final class NativeObjectState {
     }
 
     private record Sample(float alpha, int id) {}
-    private boolean needed(Sample sample) { return sample != null && (sample.alpha != 1f || sample.id != 0 || crowns.containsKey(sample)); }
+    private boolean needed(Sample sample) { return sample != null && sample != OPAQUE && (sample.alpha != 1f || sample.id != 0 || crowns.containsKey(sample)); }
     /** Primitive scratch: kind2bits, signed first32bits, original index30bits.
      * The final index is an exact tie-breaker for the original stable sort.
      * Java payload arrays limit capacity before that index can overflow. */

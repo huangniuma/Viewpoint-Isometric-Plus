@@ -27,8 +27,9 @@ public final class NativeGround {
     public static final int WALL_OWNERS=1024;
     public static final int SOURCE_OWNERS=65536;
     public static final int METADATA_FORMAT=2;
-    private static final Map<String,Integer> WALL_KEYS=new HashMap<>();
-    private static final String[] WALL_NAMES=new String[WALL_OWNERS];
+    private record WallPlane(int coordinate, int level, int axis) {}
+    private static final Map<WallPlane,Integer> WALL_KEYS=new HashMap<>();
+    private static final WallPlane[] WALL_PLANES=new WallPlane[WALL_OWNERS];
     private static final int[] WALL_REFS=new int[WALL_OWNERS];
     private static final float[] WALL_DATA=new float[WALL_OWNERS*4];
     private static final float[] SOURCE_DATA=new float[SOURCE_OWNERS*12];
@@ -55,6 +56,7 @@ public final class NativeGround {
     private static int samplingProgram, samplingUnit;
     private static int outputFramebuffer, savedTexture, savedSampler, savedMaskTexture, savedMaskSampler, savedFloorTexture, savedFloorSampler;
     private static long frame;
+    private static final int[] DRAW_BUFFERS=new int[SLOT+1];
     private static final int[][] RELIGHT_STATE=new int[3][8];
     private static final class Surface {
         int texture, occlusion, floorMoments, relight, validity, width, height, color;
@@ -84,7 +86,9 @@ public final class NativeGround {
                 else if(operation==9)sourceEnd();
                 else if(operation==4) setWall(true);
                 else if(operation==7) {
-                    setWall(true);wallOwner=retainWall(wallX,wallY,(int)level,wallAxis);
+                    // No native draw occurs before the plane has been resolved.
+                    floor=false;occluder=true;
+                    wallOwner=retainWall(wallX,wallY,(int)level,wallAxis);
                     program(GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM));
                 }
                 else { floorLevel=level;setFloor(operation==1 || operation==6); }
@@ -145,12 +149,12 @@ public final class NativeGround {
         if(surface==null)return 1;
         // Adjacent wall tiles on the same physical plane share an ID, so native
         // zoom filtering cannot turn their common edge into an unshadowed seam.
-        String key=(axis==1?x:y)+":"+z+":"+axis;
+        WallPlane key=new WallPlane(axis==1?x:y,z,axis);
         Integer id=WALL_KEYS.get(key);
         if(id==null) {
             if(WALL_FREE.isEmpty() && nextWall>=WALL_OWNERS)return 1; // known wall, unknown plane
             id=WALL_FREE.isEmpty()?nextWall++:WALL_FREE.removeFirst();
-            WALL_KEYS.put(key,id);WALL_NAMES[id]=key;
+            WALL_KEYS.put(key,id);WALL_PLANES[id]=key;
             int at=id*4;WALL_DATA[at]=axis==1?x:0;WALL_DATA[at+1]=axis==2?y:0;
             WALL_DATA[at+2]=z;WALL_DATA[at+3]=axis;OWNER_REVISIONS[0]=++wallRevision;
         }
@@ -159,7 +163,7 @@ public final class NativeGround {
     }
     private static void releaseWalls(Surface surface) {
         for(int id:surface.walls)if(--WALL_REFS[id]==0) {
-            WALL_KEYS.remove(WALL_NAMES[id]);WALL_NAMES[id]=null;
+            WALL_KEYS.remove(WALL_PLANES[id]);WALL_PLANES[id]=null;
             java.util.Arrays.fill(WALL_DATA,id*4,id*4+4,0f);WALL_FREE.add(id);OWNER_REVISIONS[0]=++wallRevision;
         }
         surface.walls.clear();
@@ -386,6 +390,9 @@ public final class NativeGround {
     public static void program(int program) {
         if(!world)return;
         Surface surface=SURFACES.get(GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING));
+        applyProgram(program,surface,false,-1);
+    }
+    private static void applyProgram(int program,Surface surface,boolean blend,int srcRGB) {
         if(program==0) {
             if(surface!=null){surface.captureWriting=false;surface.floorWriting=false;surface.relightWriting=false;buffers(surface,true);}
             return;
@@ -406,8 +413,8 @@ public final class NativeGround {
                 case 1 -> occluder?1f:0f;
                 case 2 -> grassMask?1f:0f;
                 case 3 -> floorLevel;
-                case 4 -> GL30.glIsEnabledi(GL11.GL_BLEND,0)
-                        && GL30.glGetIntegeri(GL14.GL_BLEND_SRC_RGB,0)==GL11.GL_SRC_ALPHA?1f:0f;
+                case 4 -> (srcRGB<0 ? GL30.glIsEnabledi(GL11.GL_BLEND,0) : blend)
+                        && (srcRGB<0 ? GL30.glGetIntegeri(GL14.GL_BLEND_SRC_RGB,0) : srcRGB)==GL11.GL_SRC_ALPHA?1f:0f;
                 case 5 -> surface!=null && surface.relightAttached?1f:0f;
                 case 6 -> wallOwner;
                 default -> !floor && wallOwner==0?sourceOwner:0;
@@ -436,9 +443,13 @@ public final class NativeGround {
     public static void beforeDraw() {
         if(!world) return;
         int current=GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
-        program(current);
-        if(current==samplingProgram && samplingSource!=null && samplingUnit>=0) syncSampling();
+        // Uniforms and auxiliary outputs observe the same native draw. Neither
+        // applyProgram nor syncSampling changes the framebuffer or blend state.
         Surface surface=SURFACES.get(GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING));
+        boolean blend=surface!=null && GL30.glIsEnabledi(GL11.GL_BLEND,0);
+        int srcRGB=surface==null ? -1 : GL30.glGetIntegeri(GL14.GL_BLEND_SRC_RGB,0);
+        applyProgram(current,surface,blend,srcRGB);
+        if(current==samplingProgram && samplingSource!=null && samplingUnit>=0) syncSampling();
         if(surface!=null) {
             // Generic source commands can run before a batched native draw
             // switches its framebuffer. The destination that stores the IDs
@@ -452,8 +463,7 @@ public final class NativeGround {
             if(surface.relightAttached && !surface.relightWriting)surface.relightUsable=false;
             // All auxiliary attachments mirror the same native draw. Snapshot its
             // state once per draw; never reuse it across a later native state change.
-            boolean blend=GL30.glIsEnabledi(GL11.GL_BLEND,0);
-            int srcRGB=GL30.glGetIntegeri(GL14.GL_BLEND_SRC_RGB,0),dstRGB=GL30.glGetIntegeri(GL14.GL_BLEND_DST_RGB,0);
+            int dstRGB=GL30.glGetIntegeri(GL14.GL_BLEND_DST_RGB,0);
             int srcAlpha=GL30.glGetIntegeri(GL14.GL_BLEND_SRC_ALPHA,0),dstAlpha=GL30.glGetIntegeri(GL14.GL_BLEND_DST_ALPHA,0);
             int equationRGB=GL30.glGetIntegeri(GL20.GL_BLEND_EQUATION_RGB,0),equationAlpha=GL30.glGetIntegeri(GL20.GL_BLEND_EQUATION_ALPHA,0);
             GL30.glGetBooleani_v(GL11.GL_COLOR_WRITEMASK,0,COLOR_MASK);
@@ -644,18 +654,20 @@ public final class NativeGround {
     }
     private static void buffers(Surface surface,boolean enabled) {
         int target=enabled && surface.captureWriting?GL30.GL_COLOR_ATTACHMENT0+SLOT:GL11.GL_NONE;
-        int mask=grassMask?(enabled && surface.captureWriting?GL30.GL_COLOR_ATTACHMENT0+OCCLUSION:GL11.GL_NONE):GL11.glGetInteger(GL20.GL_DRAW_BUFFER0+OCCLUSION);
+        int mask=enabled && surface.captureWriting?GL30.GL_COLOR_ATTACHMENT0+OCCLUSION:GL11.GL_NONE;
         boolean relight=surface.relightAttached;
         int floor=enabled && surface.floorWriting?GL30.GL_COLOR_ATTACHMENT0+FLOOR_SLOT:GL11.GL_NONE;
         boolean writing=enabled && surface.relightWriting;
-        if(GL11.glGetInteger(GL20.GL_DRAW_BUFFER0+SLOT)==target && GL11.glGetInteger(GL20.GL_DRAW_BUFFER0+OCCLUSION)==mask
+        if(GL11.glGetInteger(GL20.GL_DRAW_BUFFER0+SLOT)==target && (!grassMask || GL11.glGetInteger(GL20.GL_DRAW_BUFFER0+OCCLUSION)==mask)
                 && (!surface.floorAttached || GL11.glGetInteger(GL20.GL_DRAW_BUFFER0+FLOOR_SLOT)==floor)
                 && (!relight || GL11.glGetInteger(GL20.GL_DRAW_BUFFER0+RELIGHT)==(writing?GL30.GL_COLOR_ATTACHMENT0+RELIGHT:GL11.GL_NONE)
                     && GL11.glGetInteger(GL20.GL_DRAW_BUFFER0+VALIDITY)==(writing?GL30.GL_COLOR_ATTACHMENT0+VALIDITY:GL11.GL_NONE))) return;
-        int[] buffers=new int[SLOT+1];
-        for(int i=0;i<SLOT;i++) buffers[i]=GL11.glGetInteger(GL20.GL_DRAW_BUFFER0+i);
+        int[] buffers=DRAW_BUFFERS;
+        for(int i=0;i<FLOOR_SLOT;i++) buffers[i]=GL11.glGetInteger(GL20.GL_DRAW_BUFFER0+i);
+        if(!surface.floorAttached)buffers[FLOOR_SLOT]=GL11.glGetInteger(GL20.GL_DRAW_BUFFER0+FLOOR_SLOT);
+        if(!relight)for(int slot=VALIDITY;slot<=RELIGHT;slot++)buffers[slot]=GL11.glGetInteger(GL20.GL_DRAW_BUFFER0+slot);
         buffers[SLOT]=target;
-        buffers[OCCLUSION]=mask;
+        buffers[OCCLUSION]=grassMask?mask:GL11.glGetInteger(GL20.GL_DRAW_BUFFER0+OCCLUSION);
         if(surface.floorAttached)buffers[FLOOR_SLOT]=floor;
         if(relight)for(int slot=VALIDITY;slot<=RELIGHT;slot++)buffers[slot]=writing?GL30.GL_COLOR_ATTACHMENT0+slot:GL11.GL_NONE;
         GL20.glDrawBuffers(buffers);

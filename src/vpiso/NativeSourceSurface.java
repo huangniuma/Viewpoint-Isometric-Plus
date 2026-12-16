@@ -3,15 +3,18 @@ package vpiso;
 /** Reconstruct only the source named by the visible native draw, never a screen neighbour. */
 public final class NativeSourceSurface {
     public static final String GLSL="""
-        bool vpIsoSourceReceiver(int id,vec3 pixel,vec3 ray,out vec3 at,out vec3 n,out vec3 solar,out float base,out vec2 key) {
+        bool vpIsoSourceReceiver(int id,vec3 pixel,vec3 ray,out vec3 at,out vec3 n,out vec3 solar,
+                                 out float base,out vec2 key,out vec3 lo,out vec3 hi,out float kind) {
           if(id<2 || id>=65536)return false;
           vec4 source=vpIsoSourceRecord(id,0);
-          key=vec2(vpIsoSourceRecord(id,1).w,vpIsoSourceRecord(id,2).w);
-          if(source.w!=3.0 && source.w!=4.0 && source.w!=5.0)return false;
+          kind=source.w;
+          if(kind!=3.0 && kind!=4.0 && kind!=5.0)return false;
+          vec4 lower=vpIsoSourceRecord(id,1),upper=vpIsoSourceRecord(id,2);
+          key=vec2(lower.w,upper.w);
           base=source.z*2.4494896-uSceneOrigin.y;
           vec3 root=vec3(-source.x-uSceneOrigin.x,base,-source.y-uSceneOrigin.z);
-          vec3 lo=root+vpIsoSourceRecord(id,1).xyz;
-          vec3 hi=root+vpIsoSourceRecord(id,2).xyz;
+          lo=root+lower.xyz;
+          hi=root+upper.xyz;
           if(any(lessThanEqual(hi-lo,vec3(.0001))))return false;
           // The source volume is independent of the VP proxy's screen coverage.
           // A wider original illustration still belongs to this source: project

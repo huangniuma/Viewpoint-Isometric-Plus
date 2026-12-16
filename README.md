@@ -1,12 +1,12 @@
 # Viewpoint Isometric Plus / Viewpoint 等距增强
 
-Version / 版本：0.3.1
+Version / 版本 0.3.2
 
 Authors / 作者：Hesin, GPT6
 
 AI-assisted writing / AI 辅助撰稿：ChatGPT
 
-[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842962628) · [0.3.1 ZIP](https://github.com/huangniuma/Viewpoint-Isometric-Plus/releases/tag/v0.3.1) · [Build instructions / 构建说明](BUILDING.md)
+[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842962628) · [0.3.2 ZIP](https://github.com/huangniuma/Viewpoint-Isometric-Plus/releases/download/v0.3.2/Viewpoint_Isometric_Plus_0.3.2.zip) · [Build instructions / 构建说明](BUILDING.md)
 
 在《僵尸毁灭工程》原版等距视角中使用 Viewpoint 的阴影、色彩、水面、草地以及积雪与足迹，并可选择开启 3D 模型与视角旋转。各项效果可独立设置，保留已有配置。
 
@@ -14,9 +14,9 @@ Use Viewpoint shadows, color, water, grass, accumulated snow and tracks in Proje
 
 ## 启用与设置 / Activation and settings
 
-启用 Viewpoint 0.1.7 和 ZombieBuddy 2.3.4 后，在模组列表中选择下列组合。更改后完全重启游戏。按 Delete，在「选项 → Viewpoint 等距增强」调整设置。旧版玩家如需 3D，请加选第二项。原有偏好保留。
+启用与游戏版本匹配的 Viewpoint 和 ZombieBuddy 2.3.4 后，在模组列表中选择下列组合。手动安装时，请退出游戏，用 ZIP 内 `Contents/mods/` 下的两个完整文件夹一起更新。保留原有启用组合即可。启动游戏后按 Delete，在「选项 → Viewpoint 等距增强」调整设置。
 
-Enable Viewpoint 0.1.7 and ZombieBuddy 2.3.4. Choose a combination below and restart the game completely. Press Delete and open Options → Viewpoint Isometric Plus. Existing users who want models must also enable the second entry. Saved preferences carry over.
+Enable the matching Viewpoint version and ZombieBuddy 2.3.4, then choose a combination below. For a manual update, exit the game and replace both module folders together using the copies under `Contents/mods/` in the ZIP. Keep your preferred combination enabled. Restart the game, press Delete and open Options → Viewpoint Isometric Plus.
 
 | 模组 / Mod | 功能 / Behavior |
 | --- | --- |
@@ -35,9 +35,14 @@ Enable Viewpoint 0.1.7 and ZombieBuddy 2.3.4. Choose a combination below and res
 
 ## 兼容 / Compatibility
 
-适配 Project Zomboid 42.22.2、Viewpoint 0.1.7 和 ZombieBuddy 2.3.4。保留 True Weathers 和 Project Reflections 适配，本次未实测这两项及联机。Viewpoint 的 JAR 更新后如摘要改变，模组会停用并在日志提示。
+| Project Zomboid | Viewpoint | ZombieBuddy | 验证范围 / Checks |
+| --- | --- | --- | --- |
+| 42.23.0 | 0.1.7.2 | 2.3.4 | 单人实机，分别单开和双开 / Single-player runs with each module separately and both together |
+| 42.22.2 | 0.1.7 | 2.3.4 | 离线回归 / Offline regression checks |
 
-Targets Project Zomboid 42.22.2, Viewpoint 0.1.7 and ZombieBuddy 2.3.4. True Weathers, Project Reflections and multiplayer have not been retested for this update. The mod disables itself and writes a log message if the Viewpoint JAR hash changes.
+本次未实测联机、True Weathers 和 Project Reflections。若 Viewpoint 的 JAR 摘要不匹配，模组会停用并在日志提示。
+
+Multiplayer, True Weathers and Project Reflections were not tested for this release. An unrecognized Viewpoint JAR disables the add-on and produces a log message.
 
 普通联机仅需按 Viewpoint 和 ZombieBuddy 的安装要求在客户端启用。本模组的 Java 文件位于客户端目录，专用服务器会跳过加载；不增加网络包、不替代原版权限或动作校验。本地分屏仍沿用原有支持边界。断线重进或切换存档会清理上一会话的临时状态，并保留设置。
 
@@ -52,6 +57,12 @@ The internal mod ID `VPIsometricLighting` and saved `vpiso.*` keys are retained.
 允许所有人修改、二次创作和再发布本模组，无需另行申请许可。授权适用于本模组的原创内容；第三方内容仍遵循各自的许可。详见 [LICENSE](LICENSE) 与 [NOTICE.md](NOTICE.md)。
 
 Everyone may modify, create derivative works from, and redistribute this mod, including publishing modified versions, without requesting further permission. This covers the mod's original contributions; third-party content retains its own terms. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
+
+## 0.3.2
+
+减少等距光照绘制时的重复查询和 3D 物件处理的临时分配，保留地面投影、树冠透明度与鼠标拾取。适配游戏 42.23.0 和 Viewpoint 0.1.7.2 的区块绘制、楼层遮挡与建造光标。请一起更新两个等距组件，按原有选项启用并完全重启游戏。
+
+Reduced repeated lighting queries and temporary allocations while processing 3D objects. Ground shadows, tree fading and mouse selection retain their existing behavior. Updated chunk rendering, floor visibility and the building cursor for game 42.23.0 with Viewpoint 0.1.7.2. Update both isometric modules together, keep your preferred combination enabled and restart the game completely.
 
 ## 0.3.1
 

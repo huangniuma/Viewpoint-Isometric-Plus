@@ -1,7 +1,7 @@
 package vpiso;
 
 public final class Main {
-    public static final String VERSION = "0.3.1";
+    public static final String VERSION = "0.3.2";
     public static volatile boolean compatible;
     private static volatile int modules;
     private static boolean started, fixed;
@@ -46,9 +46,10 @@ public final class Main {
                 while ((size = input.read(bytes)) > 0) digest.update(bytes, 0, size);
             }
             String hash = java.util.HexFormat.of().formatHex(digest.digest());
-            compatible = hash.equals("8d0d5a73227d3ba0724cab076f621435ebaed8ed2c73bfaf7d32a90b0a249e1f");
+            boolean original = hash.equals("8d0d5a73227d3ba0724cab076f621435ebaed8ed2c73bfaf7d32a90b0a249e1f");
+            compatible = original || hash.equals("5094c574ec906308dfdad8fbba67c63ba7dbbb2364f1647093fa43772082c485");
             System.out.println(compatible
-                ? "[VPISO] Viewpoint Isometric Plus " + VERSION + " / Viewpoint 0.1.7 verified."
+                ? "[VPISO] Viewpoint Isometric Plus " + VERSION + " / Viewpoint " + (original ? "0.1.7" : "0.1.7.2") + " verified."
                 : "[VPISO] inactive: unsupported Viewpoint.jar SHA-256 " + hash);
         } catch (Exception error) {
             System.out.println("[VPISO] inactive: " + error);

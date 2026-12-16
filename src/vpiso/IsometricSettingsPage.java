@@ -96,7 +96,7 @@ public final class IsometricSettingsPage {
                     ImGui.spacing();
                     ImGui.textUnformatted(IsometricText.localize("Authors: Hesin, GPT6"));
                     ImGui.textWrapped(IsometricText.localize("Original isometric view with independent effects and optional Viewpoint 3D models."));
-                    ImGui.textWrapped(IsometricText.localize("Requires Project Zomboid 42.22.2, Viewpoint 0.1.7 and ZombieBuddy 2.3.4."));
+                    ImGui.textWrapped(IsometricText.localize("Requires Project Zomboid 42.22.2 / 42.23.0, matching Viewpoint 0.1.7 / 0.1.7.2 and ZombieBuddy 2.3.4."));
                     ImGui.textWrapped(IsometricText.localize("Changes are saved automatically. The master switch turns all isometric enhancements on or off."));
                 }
             } finally {

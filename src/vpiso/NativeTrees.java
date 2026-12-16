@@ -44,7 +44,7 @@ public final class NativeTrees extends TextureDraw.GenericDrawer {
 
     private void captureNative(Object renderer,int player) {
         if (trees.isEmpty()) return;
-        if (!(Boolean)GameAccess.field("zombie.core.PerformanceSettings","fboRenderChunk",null))
+        if (!IsometricBridge.chunkRendererEnabled())
             throw new IllegalStateException("Native trees require the FBO renderer");
         Object oldCurrent=GameAccess.field(BATCH,"current",null);
         boolean oldTranslucent=(Boolean)GameAccess.field(CELL,"renderTranslucentOnly",renderer);

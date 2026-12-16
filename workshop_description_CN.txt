@@ -19,7 +19,7 @@
 积雪与足迹需要地图已有积雪，并将当前着色器包的 Snow 设置设为非 Off。
 
 [h2]兼容说明[/h2]
-适配 Project Zomboid 42.22.2，需要 Viewpoint 0.1.7 和 ZombieBuddy 2.3.4 或更高版本。
+游戏 42.23.0 对应 Viewpoint 0.1.7.2，游戏 42.22.2 对应 Viewpoint 0.1.7。两组均需要 ZombieBuddy 2.3.4 或更高版本。
 已针对 Default / Modern、Vivid、Somber、Library、True Weathers，以及 PZO、Project Reflections 进行兼容处理。具体效果取决于当前着色器包与模型资源包。
 
 建议为 Viewpoint 安装更多兼容的模型扩展包。更完整、准确的物体模型，可以让原版视角下的动态阴影轮廓更贴近物体外形，提升投影效果；无需开启本模组的 3D 模型显示。
