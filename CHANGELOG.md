@@ -1,3 +1,21 @@
+# 0.3.4
+
+## 中文
+
+- **PZ Optimization（PZO）完全可选。** 修复经典视角下 PPR 反射或区块批量合成导致人物、围栏等物体的地面投影消失。无需改动反射或光照设置。采集地面阴影、草地或积雪时可能增加绘制调用，其他阶段沿用 PZO 原有选择。
+- 适配 12 月 20 日更新的 Viewpoint 0.1.7.2，恢复受影响的设置入口。修复退回主菜单再读档时，阴影缓存访问旧地图引发的一种黑屏报错。
+- 经典视角可读取画风的调色参数。在「色彩」中开启「VP 色彩画风」，把强度调到大于零。减少区块和物件绘制时的重复查询和临时分配，避免与 PoolPit 重复绘制水面。
+
+两个组件请一起更新，按原来的组合启用。只想要经典光影可单开「Viewpoint 等距增强」。两个都启用时，组件之间无需指定先后顺序。完全退出并重启游戏，按 Delete → 选项 → Viewpoint 等距增强。原有偏好会保留。
+
+## English
+
+- **PZ Optimization (PZO) is optional.** Fixed missing ground shadows from characters, fences and other objects in classic view with PPR reflections or batched chunk compositing. Keep your reflection and lighting settings. Collecting shadow, grass or snow data can add draw calls. Other passes keep PZO’s batching choice.
+- Added support for the December 20 build of Viewpoint 0.1.7.2 and restored the settings panel on that build. Fixed one cause of a black screen when reloading a save after returning to the main menu.
+- Classic view now uses color settings from the selected shader pack. Enable VP color style under Color and set Style strength above zero. Reduced repeated queries and temporary allocations while drawing chunks and objects. PoolPit users avoid a duplicate water pass.
+
+Update both modules together and keep your preferred combination enabled. For classic effects alone, enable Viewpoint Isometric Plus. If you enable both modules, either order works. Restart the game completely, then press Delete → Options → Viewpoint Isometric Plus. Your preferences carry over.
+
 # 0.3.2
 
 减少等距光照绘制时的重复查询和 3D 物件处理的临时分配，保留地面投影、树冠透明度与鼠标拾取。适配游戏 42.23.0 和 Viewpoint 0.1.7.2 的区块绘制、楼层遮挡与建造光标。请一起更新两个等距组件，按原有选项启用并完全重启游戏。

@@ -1,7 +1,7 @@
 name=Viewpoint Isometric Plus
 id=VPIsometricLighting
 author=Hesin, GPT6
-modversion=0.3.2
+modversion=0.3.4
 description=Dynamic shadows, color, water, grass, snow and tracks in the original isometric view. Enable Viewpoint Isometric 3D as well for models.
 poster=poster.png
 versionMin=42.22

@@ -16,6 +16,7 @@ public final class LinkageProbe {
         vpiso.Main.main(new String[0]);
         if (!vpiso.Main.compatible) throw new AssertionError("VP target fingerprint rejected");
         if (vpiso.IsometricBridge.capturing() || vpiso.IsometricBridge.rendering()) throw new AssertionError("Dirty initial scope");
+        if (vpiso.IsometricBridge.requiresChunkDraws()) throw new AssertionError("Unexpected chunk override outside classic rendering");
         if (!vpiso.IsometricBridge.afterWorld(null,true)) throw new AssertionError("VP handling was overridden");
         System.out.println("JVM verification/linkage passed for " + count + " addon classes; target fingerprint and VP passthrough passed.");
     }

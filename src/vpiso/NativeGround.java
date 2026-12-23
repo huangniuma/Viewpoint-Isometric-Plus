@@ -54,6 +54,9 @@ public final class NativeGround {
     private static Surface output;
     private static Surface samplingSource;
     private static int samplingProgram, samplingUnit;
+    // Only uniform locations are stable across consecutive chunks of this pass.
+    // The current diffuse unit, attachment targets, bindings and filters are live.
+    private static int chunkProgram, groundLocation, diffuseLocation, maskLocation, floorLocation;
     private static int outputFramebuffer, savedTexture, savedSampler, savedMaskTexture, savedMaskSampler, savedFloorTexture, savedFloorSampler;
     private static long frame;
     private static final int[] DRAW_BUFFERS=new int[SLOT+1];
@@ -62,7 +65,7 @@ public final class NativeGround {
         int texture, occlusion, floorMoments, relight, validity, width, height, color;
         int minFilter=GL11.GL_NEAREST, magFilter=GL11.GL_NEAREST;
         boolean relightAttached, relightWriting, relightUsable, floorAttached, floorWriting, captureWriting;
-        boolean occlusionReset, floorReset, relightReset;
+        boolean occlusionReset, floorReset, relightReset, groundSubmitted;
         long frame;
         final Set<Integer> walls=new HashSet<>();
         final Set<Integer> sources=new HashSet<>();
@@ -233,9 +236,10 @@ public final class NativeGround {
     public static void begin(boolean mask) {
         unit=GL11.glGetInteger(GL20.GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS)-1;
         world=true; floor=false; floorLevel=0; wallOwner=0;sourceOwner=0;SOURCE_STACK.clear();occluder=true; grassMask=mask;
-        samplingSource=null;
+        samplingSource=null; samplingProgram=0;
         frame++;
         TAGS.clear();
+        chunkProgram = 0;
         for(int i=0;i<3;i++) {
             int slot=FLOOR_SLOT+i;int[] state=RELIGHT_STATE[i];
             state[0]=GL30.glIsEnabledi(GL11.GL_BLEND,slot)?1:0;
@@ -302,6 +306,8 @@ public final class NativeGround {
     public static int texture() {
         return world && output!=null ? output.texture : 0;
     }
+    /** A cleared attachment alone must never hide the game's original shadows. */
+    public static boolean receiverSubmitted() { return world && output!=null && output.groundSubmitted; }
     public static int occlusionTexture() { return world && grassMask && output!=null ? output.occlusion : 0; }
     public static int floorTexture() {return world && grassMask && output!=null && output.floorAttached?output.floorMoments:0;}
     public static int relightTexture() { return world && output!=null && output.relightAttached && output.relightUsable?output.relight:0; }
@@ -364,26 +370,33 @@ public final class NativeGround {
             for(int owner:surface.sources)if(destination.sources.add(owner))SOURCE_REFS[owner]++;
         }
         int program=GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
-        int location=GL20.glGetUniformLocation(program,"vpIsoGroundTexture");
-        if(location<0) return;
-        samplingSource=surface; samplingProgram=program;
-        int diffuse=GL20.glGetUniformLocation(program,"DIFFUSE");
-        samplingUnit=diffuse<0?-1:GL20.glGetUniformi(program,diffuse);
+        samplingSource=null; samplingProgram=program;
+        if (program == 0) return;
+        if (program != chunkProgram) {
+            groundLocation=GL20.glGetUniformLocation(program,"vpIsoGroundTexture");
+            if (groundLocation < 0) { chunkProgram=0; return; }
+            diffuseLocation=GL20.glGetUniformLocation(program,"DIFFUSE");
+            if (grassMask) {
+                maskLocation=GL20.glGetUniformLocation(program,"vpIsoOcclusionTexture");
+                floorLocation=GL20.glGetUniformLocation(program,"vpIsoFloorTexture");
+            }
+            chunkProgram=program;
+        }
+        samplingSource=surface;
+        samplingUnit=diffuseLocation<0?-1:GL20.glGetUniformi(program,diffuseLocation);
         int active=GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
         GL13.glActiveTexture(GL13.GL_TEXTURE0+unit);
         GL33.glBindSampler(unit,0);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D,surface==null?0:surface.texture);
-        GL20.glUniform1i(location,unit);
+        GL20.glUniform1i(groundLocation,unit);
         if(grassMask) {
             GL13.glActiveTexture(GL13.GL_TEXTURE0+unit-1);
             GL33.glBindSampler(unit-1,0);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D,surface==null?0:surface.occlusion);
-            int mask=GL20.glGetUniformLocation(program,"vpIsoOcclusionTexture");
-            if(mask>=0)GL20.glUniform1i(mask,unit-1);
+            if(maskLocation>=0)GL20.glUniform1i(maskLocation,unit-1);
             GL13.glActiveTexture(GL13.GL_TEXTURE0+unit-2);GL33.glBindSampler(unit-2,0);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D,surface==null?0:surface.floorMoments);
-            int floorMap=GL20.glGetUniformLocation(program,"vpIsoFloorTexture");
-            if(floorMap>=0)GL20.glUniform1i(floorMap,unit-2);
+            if(floorLocation>=0)GL20.glUniform1i(floorLocation,unit-2);
         }
         GL13.glActiveTexture(active);
     }
@@ -449,7 +462,8 @@ public final class NativeGround {
         boolean blend=surface!=null && GL30.glIsEnabledi(GL11.GL_BLEND,0);
         int srcRGB=surface==null ? -1 : GL30.glGetIntegeri(GL14.GL_BLEND_SRC_RGB,0);
         applyProgram(current,surface,blend,srcRGB);
-        if(current==samplingProgram && samplingSource!=null && samplingUnit>=0) syncSampling();
+        boolean composite=current==samplingProgram;
+        boolean fromChunk=composite && samplingSource!=null && samplingUnit>=0 && syncSampling();
         if(surface!=null) {
             // Generic source commands can run before a batched native draw
             // switches its framebuffer. The destination that stores the IDs
@@ -468,6 +482,10 @@ public final class NativeGround {
             int equationRGB=GL30.glGetIntegeri(GL20.GL_BLEND_EQUATION_RGB,0),equationAlpha=GL30.glGetIntegeri(GL20.GL_BLEND_EQUATION_ALPHA,0);
             GL30.glGetBooleani_v(GL11.GL_COLOR_WRITEMASK,0,COLOR_MASK);
             boolean red=COLOR_MASK.get(0)!=0,green=COLOR_MASK.get(1)!=0,blue=COLOR_MASK.get(2)!=0,alpha=COLOR_MASK.get(3)!=0;
+            // Carry draw evidence through cached chunks and intermediate FBOs.
+            // Reuse the existing DIFFUSE check and color mask, without GPU readback.
+            if(surface.captureWriting && (red || green || blue) && (composite ? fromChunk : floor))
+                surface.groundSubmitted=true;
             for(int slot=FLOOR_SLOT;slot<=SLOT;slot++) {
                 if(slot==FLOOR_SLOT && !surface.floorAttached || (slot==VALIDITY || slot==RELIGHT) && !surface.relightAttached
                         || slot==OCCLUSION && !grassMask)continue;
@@ -480,11 +498,11 @@ public final class NativeGround {
         }
     }
     /** Texture.bind() applies native zoom filters after chunkShader() has run. */
-    private static void syncSampling() {
+    private static boolean syncSampling() {
         int active=GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
         try {
             GL13.glActiveTexture(GL13.GL_TEXTURE0+samplingUnit);
-            if(GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D)!=samplingSource.color)return;
+            if(GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D)!=samplingSource.color)return false;
             int min=GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MIN_FILTER);
             int mag=GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MAG_FILTER);
             int sampler=GL30.glGetIntegeri(GL33.GL_SAMPLER_BINDING,samplingUnit);
@@ -498,6 +516,7 @@ public final class NativeGround {
                 if(samplingSource.magFilter!=mag)GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MAG_FILTER,mag);
             }
             samplingSource.minFilter=min; samplingSource.magFilter=mag;
+            return samplingSource.groundSubmitted;
         } finally {GL13.glActiveTexture(active);}
     }
     public static void destroy(Object framebuffer) {
@@ -615,6 +634,7 @@ public final class NativeGround {
             surface.captureWriting=true;surface.floorWriting=surface.floorAttached;
             buffers(surface,true);
             if(clear) {
+                surface.groundSubmitted=false;
                 releaseWalls(surface);
                 boolean scissor=GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
                 GL11.glDisable(GL11.GL_SCISSOR_TEST);

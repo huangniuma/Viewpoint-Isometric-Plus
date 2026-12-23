@@ -40,6 +40,7 @@ public final class NativeOverlay {
         uniform float shadowDistance;
         uniform float shadowStrength;
         uniform int shadowsOn;
+        #define VPISO_CLASSIC_STYLE
         """ + NativeStyle.GLSL + NativeOwnerMetadata.GLSL + NativeSourceSurface.GLSL + """
         // Resolve the receiver before evaluating the pack. Keeping a single
         // foreground lighting call also avoids inlining the whole pack for each
@@ -222,6 +223,8 @@ public final class NativeOverlay {
 
     private GlProgram program;
     private Object programPack;
+    private NativeStyle.Grade grade = NativeStyle.NEUTRAL;
+    public void grade(NativeStyle.Grade value) { grade = value; }
     private final NativeSurfaces surfaces=new NativeSurfaces();
     private int vao, color, depth, width, height, output;
     private final int[] viewport = new int[4];
@@ -405,19 +408,22 @@ public final class NativeOverlay {
                 org.lwjgl.opengl.GL20.glUniform2i(org.lwjgl.opengl.GL20.glGetUniformLocation(program.id(),"nativeVisibleOrigin"),relightMask.x,relightMask.y);
                 program.setInt("nativeVisibleLevel",relightMask.z);
             }
-            boolean shadow = effects.needsShadows() && copiedDepth && ground!=0 && map != 0 && count > 0;
-            if (effects.needsShadows()) IsometricBridge.nativeShadowStatus(copiedDepth, ground != 0, map != 0 && count > 0 || NativeLampShadows.ready() || NativeSpotShadows.ready());
-            program.setInt("shadowsOn", shadow && lighting.ready() ? 1 : 0);
+            boolean shadowReady=effects.needsShadows() && copiedDepth && ground!=0 && lighting.ready();
+            boolean sun=map!=0 && count>0;
+            boolean lamps=NativeLampShadows.ready(),spots=NativeSpotShadows.ready();
+            if (effects.needsShadows()) IsometricBridge.nativeShadowStatus(copiedDepth, ground!=0, lighting.ready() && (sun || lamps || spots));
+            program.setInt("shadowsOn",shadowReady && sun?1:0);
             program.set("inverseNative", receiver.inverse);
             program.set("nativeOrigin", receiver.origin[0], receiver.origin[1], receiver.origin[2]);
             program.set("shadowDistance", effects.distance());
             program.set("shadowStrength", effects.shadowStrength());
             program.set("vpIsoNativeShadowSoftness",effects.softness());
             NativeLampShadows.uniforms(program);
-            program.setInt("vpIsoLampsOn",effects.needsShadows() && copiedDepth && lighting.ready() && NativeLampShadows.ready()?1:0);
+            program.setInt("vpIsoLampsOn",shadowReady && lamps?1:0);
             program.set("vpIsoLampStrength",effects.shadowStrength());
-            program.setInt("vpIsoSpotsOn",effects.needsShadows() && copiedDepth && lighting.ready() && NativeSpotShadows.ready()?1:0);
+            program.setInt("vpIsoSpotsOn",shadowReady && spots?1:0);
             program.set("vpIsoStyleOn", effects.style() ? 1f : 0f);
+            program.set("vpIsoPackGrade", grade.exposure(), grade.contrast(), grade.saturation(), grade.vibrance());
             program.set("vpIsoStyleStrength", effects.styleStrength()); program.set("vpIsoStyleExposure", effects.exposure());
             program.set("vpIsoStyleSaturation", effects.saturation()); program.set("vpIsoStyleContrast", effects.contrast());
             GL30.glBindVertexArray(vao); GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);

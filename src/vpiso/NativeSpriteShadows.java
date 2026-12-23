@@ -3,11 +3,9 @@ package vpiso;
 import java.nio.ByteBuffer;
 import java.util.Base64;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.lwjgl.BufferUtils;
@@ -23,12 +21,10 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 public final class NativeSpriteShadows {
     private static final String TEXTURE = "zombie.core.textures.Texture";
     private static final String ID = "zombie.core.textures.TextureID";
-    private static final String CELL = "zombie.iso.fboRenderChunk.FBORenderCell";
     private static final ThreadLocal<Integer> SCOPE = ThreadLocal.withInitial(() -> 0);
     private static final Map<Object, Copy> COPIES = new ConcurrentHashMap<>();
     private static final Map<Object, Atlas> ATLASES = new ConcurrentHashMap<>();
     private static final Map<Object, Copy> PRIVATE_COPIES = new ConcurrentHashMap<>();
-    private static final Map<Object, String> NAMES = Collections.synchronizedMap(new WeakHashMap<>());
     private static final Set<String> SUBMISSIONS = ConcurrentHashMap.newKeySet();
     private static final AtomicInteger READY = new AtomicInteger();
     // Exact partial-alpha black shadow coordinates from the shipped PNGs; top-down, row-major bits.
@@ -112,29 +108,35 @@ public final class NativeSpriteShadows {
 
     /** Game thread, before the native cell begins baking its chunk textures. */
     public static void prepare(boolean enabled) {
-        selected = enabled;
+        prepare(enabled, NativeIsoState.currentCell(), zombie.iso.IsoCamera.frameState.playerIndex, false);
+    }
+
+    /** Ground and sprites share the same level invalidation. A pending atlas or
+     * first ground pass needs at most one walk through a given player's chunks. */
+    static boolean prepare(boolean enabled, Object cell, int player, boolean groundDirty) {
         // Queue only the jobs present at the start, even if the context executes inline.
         if(!PENDING.isEmpty()) for(int n=PENDING.size();n>0;n--) {
             Atlas job=PENDING.poll();if(job==null)break;queue(job);
         }
         int next = enabled ? READY.get() : 0;
-        Object renderer = GameAccess.field(CELL, "instance", null);
-        Object cell = GameAccess.field(CELL, "cell", renderer);
-        if (cell == null) return;
+        if (cell == null || zombie.iso.fboRenderChunk.FBORenderCell.instance.cell != cell
+                || !NativeIsoState.ready(cell, player)) {
+            selected = false;
+            return false;
+        }
         // A mode transition must rebake even before the first private atlas is ready.
         // READY alone is zero on both initial enable and disable in that case.
-        if (next == applied && enabled == appliedSelected && cell == appliedCell) return;
-        Object state = GameAccess.field("zombie.iso.IsoCamera", "frameState", null);
-        int player = ((Number) GameAccess.field("zombie.iso.IsoCamera$FrameState", "playerIndex", state)).intValue();
-        boolean cache = (Boolean) GameAccess.field("zombie.iso.fboRenderChunk.FBORenderLevels", "clearCachedSquares", null);
-        GameAccess.set("zombie.iso.fboRenderChunk.FBORenderLevels", "clearCachedSquares", null, true);
-        try {
-            GameAccess.call(CELL, "invalidateAll", renderer, new Class<?>[] { int.class }, player);
+        if (groundDirty || next != applied || enabled != appliedSelected || cell != appliedCell) {
+            if (!NativeIsoState.invalidate(cell, player)) {
+                selected = false;
+                return false;
+            }
             applied = next;
             appliedSelected = enabled;
             appliedCell = cell;
         }
-        finally { GameAccess.set("zombie.iso.fboRenderChunk.FBORenderLevels", "clearCachedSquares", null, cache); }
+        selected = enabled;
+        return true;
     }
 
     public static int enter() {
@@ -151,15 +153,12 @@ public final class NativeSpriteShadows {
     /** All native character/vehicle/corpse/mannequin blobs converge here; release unsubmitted records. */
     public static boolean suppressBlobs(Object renderer) {
         if(!suppress()) return false;
-        try {
-            var records=renderer.getClass().getDeclaredField("shadows");records.setAccessible(true);
-            var sourcePool=renderer.getClass().getDeclaredField("shadowPool");sourcePool.setAccessible(true);
-            List<?> shadows=(List<?>)records.get(renderer);
-            Object pool=sourcePool.get(renderer);
-            GameAccess.call("zombie.popman.ObjectPool","releaseAll",pool,new Class<?>[]{List.class},shadows);
-            shadows.clear();
-            return true;
-        } catch(ReflectiveOperationException error) { throw new IllegalStateException("Native fixed shadow records unavailable",error); }
+        String owner=renderer.getClass().getName();
+        List<?> shadows=(List<?>)GameAccess.field(owner,"shadows",renderer);
+        Object pool=GameAccess.field(owner,"shadowPool",renderer);
+        GameAccess.call("zombie.popman.ObjectPool","releaseAll",pool,new Class<?>[]{List.class},shadows);
+        shadows.clear();
+        return true;
     }
 
     /** The atlas, sprite definition, picking mask and every other view retain their original texture. */
@@ -188,14 +187,16 @@ public final class NativeSpriteShadows {
     public static Object submitted(Object source) {
         Object target = texture(source);
         if (source == null) return target;
+        // A private wrapper retains its source name. Ordinary sprites, UI and
+        // PZO worker submissions need no diagnostic table or scope lookups.
+        String name = name(source);
+        if (!name.equals("furniture_seating_indoor_01_60") && !name.equals("furniture_seating_indoor_01_61")
+                && !name.equals("furniture_seating_indoor_01_62") && !name.equals("furniture_seating_indoor_01_63")) return target;
         Copy copy = COPIES.get(source);
         if (copy == null) copy = PRIVATE_COPIES.get(source);
         int scope = SCOPE.get();
         if (copy == null && scope == 0) return target;
         Object original = copy == null || copy.source == null ? source : copy.source;
-        String name = name(original);
-        if (!name.equals("furniture_seating_indoor_01_60") && !name.equals("furniture_seating_indoor_01_61")
-                && !name.equals("furniture_seating_indoor_01_62") && !name.equals("furniture_seating_indoor_01_63")) return target;
         boolean ready = copy != null && copy.texture != null, capture = IsometricBridge.capturing(), rendering = IsometricBridge.rendering();
         boolean replaced = target != original;
         String state = name + ":" + selected + ":" + (scope != 0) + ":" + ready + ":" + capture + ":" + rendering + ":" + replaced;
@@ -209,10 +210,10 @@ public final class NativeSpriteShadows {
     }
 
     private static String name(Object texture) {
-        return NAMES.computeIfAbsent(texture, source -> {
-            String value = (String) GameAccess.call(TEXTURE, "getName", source);
-            return value == null ? "" : value;
-        });
+        // Both supported game builds expose a direct field getter. A synchronized
+        // weak map serialized every sprite submission and could retain a stale name.
+        String value = ((zombie.core.textures.Texture)texture).getName();
+        return value == null ? "" : value;
     }
 
     private static void queue(Runnable job) {

@@ -65,6 +65,7 @@ public final class IsometricBridge {
     private static boolean groundPrepared;
     private static boolean groundGrass;
     private static volatile boolean groundRequested;
+    private static final String LOADING_PACK = "shader pack is loading";
     // 42.23 renders IsoCell through FBORenderCell unconditionally. On 42.22
     // the setting is mutable, so cache the field only, never its value.
     private static final class ChunkRenderer {
@@ -82,7 +83,7 @@ public final class IsometricBridge {
     public static boolean shadowPreloadAllowed() {
         return Main.compatible && enabled && !failed && !View.enabled && IsometricControls.shadowPreload()
                 && IsometricControls.effects().needsShadows() && BuildPin.supported()
-                && ShaderPacks.active() != null && requestedBlockReason() == null
+                && requestedBlockReason() == null
                 && (modelsEnabled || chunkRendererEnabled())
                 && SplitScreen.count((Object[]) GameAccess.field("zombie.characters.IsoPlayer", "players", null)) <= 1;
     }
@@ -100,35 +101,36 @@ public final class IsometricBridge {
             && SplitScreen.count((Object[])GameAccess.field("zombie.characters.IsoPlayer","players",null))<=1; }
 
     public static boolean nativeGroundActive() { return groundRequested; }
+    /** Only the cell submission that queued the native receiver needs per-chunk draws. */
+    public static boolean requiresChunkDraws() {
+        return NATIVE_GROUND.get() && !capturing() && !rendering();
+    }
     public static void beforeNativeWorld() {
-        if (Main.compatible) checkSession();
+        beforeNativeWorld(NativeIsoState.currentCell());
+    }
+    public static void beforeNativeWorld(Object cell) {
+        if (!Main.compatible) return;
+        checkSession();
+        int player = zombie.iso.IsoCamera.frameState.playerIndex;
         IsometricEffects effects=IsometricControls.effects();
-        boolean active=Main.compatible && enabled && !modelsEnabled && !failed && !View.enabled
+        boolean active=enabled && !modelsEnabled && !failed && !View.enabled && player == 0
                 && (effects.needsShadows() || effects.grass() || effects.snow())
+                && NativeIsoState.ready(cell, player)
                 && BuildPin.supported() && requestedBlockReason()==null
-                && SplitScreen.count((Object[]) GameAccess.field("zombie.characters.IsoPlayer", "players", null)) <= 1
-                && ((Number)GameAccess.field("zombie.iso.IsoCamera$FrameState", "playerIndex",
-                    GameAccess.field("zombie.iso.IsoCamera", "frameState", null))).intValue()==0
-                && GameAccess.staticCall("zombie.iso.IsoCamera", "getCameraCharacter")!=null
+                && SplitScreen.count(zombie.characters.IsoPlayer.players) <= 1
+                && zombie.iso.IsoCamera.getCameraCharacter()!=null
                 && chunkRendererEnabled();
         if (!active) nativeShadowsReady=false;
-        NativeSpriteShadows.prepare(active && effects.needsShadows() && nativeShadowsReady);
+        boolean vegetation = effects.grass() || effects.snow();
+        boolean ready = NativeSpriteShadows.prepare(active && effects.needsShadows() && nativeShadowsReady,
+                cell, player, active && (!groundPrepared || groundGrass != vegetation));
+        groundPrepared = active && ready;
+        groundGrass = vegetation;
+        // A fresh renderer can begin recording the new cell immediately. Retry
+        // the rebake after vanilla has updated renderer.cell on this first frame.
         NATIVE_GROUND.set(active);
         groundRequested=active;
-        if(!active) { groundPrepared=false;return; }
-        if(groundGrass!=(effects.grass() || effects.snow())) { groundPrepared=false; groundGrass=effects.grass() || effects.snow(); }
-        if(!groundPrepared) {
-            Object renderer=GameAccess.field("zombie.iso.fboRenderChunk.FBORenderCell","instance",null);
-            if(GameAccess.field(renderer.getClass().getName(),"cell",renderer)!=null) {
-                boolean previous=(Boolean)GameAccess.field("zombie.iso.fboRenderChunk.FBORenderLevels","clearCachedSquares",null);
-                GameAccess.set("zombie.iso.fboRenderChunk.FBORenderLevels","clearCachedSquares",null,true);
-                try {
-                    GameAccess.call(renderer.getClass().getName(),"invalidateAll",renderer,new Class<?>[]{int.class},0);
-                    groundPrepared=true;
-                } finally { GameAccess.set("zombie.iso.fboRenderChunk.FBORenderLevels","clearCachedSquares",null,previous); }
-            }
-        }
-        NativeGround.queueBegin(true);
+        if (active) NativeGround.queueBegin(true);
     }
     public static void finishNativeWorld() {
         if(NATIVE_GROUND.get()) NativeGround.queueEnd();
@@ -235,6 +237,7 @@ public final class IsometricBridge {
 
     /** A reconnect/new save owns fresh transient state, while user preferences stay intact. */
     public static void newSession() {
+        PoolPitCompatibility.newSession();
         NativeSpriteShadows.endWorld();
         resetMode();
         IsometricFrameGeneration.newSession();
@@ -247,9 +250,8 @@ public final class IsometricBridge {
     }
 
     private static void checkSession() {
-        Object world = GameAccess.field("zombie.iso.IsoWorld", "instance", null);
-        Object cell = world == null ? null : GameAccess.field("zombie.iso.IsoWorld", "currentCell", world);
-        Object[] players = (Object[]) GameAccess.field("zombie.characters.IsoPlayer", "players", null);
+        Object cell = NativeIsoState.currentCell();
+        Object[] players = zombie.characters.IsoPlayer.players;
         Object player = players == null || players.length == 0 ? null : players[0];
         if (ClientSession.observe(cell, player)) newSession();
     }
@@ -296,7 +298,7 @@ public final class IsometricBridge {
             if (!enabled || !modelsEnabled || failed || View.enabled || !BuildPin.supported()) return NativeIsoState.original();
             Object state = GameAccess.field("zombie.iso.IsoCamera", "frameState", null);
             int player = ((Number) GameAccess.field("zombie.iso.IsoCamera$FrameState", "playerIndex", state)).intValue();
-            if (player != 0) return NativeIsoState.original();
+            if (player != 0 || !NativeIsoState.ready(cell, player)) return NativeIsoState.original();
             Object character = GameAccess.staticCall("zombie.iso.IsoCamera", "getCameraCharacter");
             if (character == null || SplitScreen.count((Object[]) GameAccess.field("zombie.characters.IsoPlayer", "players", null)) > 1) return NativeIsoState.original();
             String blocked = requestedBlockReason();
@@ -313,7 +315,7 @@ public final class IsometricBridge {
             Object nativeRenderer;
             try {
                 nativeRenderer = capture(FRAMES[index], drawer, cell, character, player);
-                drawer.nativeWater = PoolPitCompatibility.nativeWater(NativeWater.available());
+                drawer.nativeWater = !PoolPitCompatibility.loaded() && NativeWater.available();
                 if (drawer.effects.water()) {
                     NativeOverlayDrawer waterDrawer = overlayDrawer(index);
                     waterDrawer.effects = drawer.effects.waterOnly();
@@ -363,14 +365,19 @@ public final class IsometricBridge {
         if (!Main.compatible || !enabled || modelsEnabled || failed || View.enabled || !BuildPin.supported()) return;
         Frame captured = null;
         try {
-            IsometricEffects selected = IsometricControls.effects();
+            IsometricEffects selected = PoolPitCompatibility.effects(IsometricControls.effects());
             boolean wantsGeneration = IsometricControls.frameGeneration();
             if (!selected.any() && !wantsGeneration) { publishedStatus = "All effects are off. Original rendering."; return; }
             Object state = GameAccess.field("zombie.iso.IsoCamera", "frameState", null);
             int player = ((Number) GameAccess.field("zombie.iso.IsoCamera$FrameState", "playerIndex", state)).intValue();
-            if (player != 0) return;
+            if (player != 0 || !NativeIsoState.ready(cell, player)) return;
             Object character = GameAccess.staticCall("zombie.iso.IsoCamera", "getCameraCharacter");
             if (character == null || SplitScreen.count((Object[]) GameAccess.field("zombie.characters.IsoPlayer", "players", null)) > 1) return;
+            ShaderPacks.Active activePack = ShaderPacks.active();
+            if (!shaderReady(activePack)) {
+                publishedStatus = "Viewpoint Isometric Plus is waiting: " + LOADING_PACK;
+                return;
+            }
             boolean generation = wantsGeneration && frameGenerationAllowed();
             String blocked = selected.needsShadows() || selected.grass() || selected.snow() ? requestedBlockReason() : null;
             if (selected.needsShadows() && !chunkRendererEnabled()) {
@@ -379,7 +386,6 @@ public final class IsometricBridge {
             IsometricEffects effects = blocked == null ? selected : new IsometricEffects(false, selected.shadowStrength(),
                     selected.softness(), selected.distance(), selected.resolution(), selected.style(), selected.styleStrength(),
                     selected.exposure(), selected.saturation(), selected.contrast(), selected.water(), false);
-            effects=PoolPitCompatibility.effects(effects);
             publishedStatus = blocked != null ? "Viewpoint Isometric Plus is waiting: " + blocked
                     : effects.any() ? "Native world effects are active." : "All effects are off. Original rendering.";
             if (!effects.any() && !generation) return;
@@ -393,6 +399,7 @@ public final class IsometricBridge {
             NativeOverlayDrawer drawer = overlayDrawer(index);
             drawer.rotation = null;
             drawer.effects = effects;
+            drawer.grade = effects.needsStyle() ? NativeStyle.capture(activePack) : NativeStyle.NEUTRAL;
             drawer.releaseScene = true;
             drawer.waterDepthBias = .001f;
             if (effects.needsShadows()) {
@@ -592,8 +599,12 @@ public final class IsometricBridge {
     }
     public static String requestedBlockReason() {
         ShaderPacks.Active active = ShaderPacks.active();
+        if (!shaderReady(active)) return LOADING_PACK;
         return blockedReason(active.pack.id, IrisPacks.active() != null, active.pipeline.upscaler,
                 active.pipeline.reflections, Graphics.FRAME_GENERATION.get());
+    }
+    static boolean shaderReady(ShaderPacks.Active active) {
+        return active != null && active.pack != null && active.pack.id != null && active.pipeline != null;
     }
     public static void fail(String stage, Throwable error) {
         if (failed) return;

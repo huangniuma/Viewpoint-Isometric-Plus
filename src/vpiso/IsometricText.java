@@ -74,8 +74,8 @@ public final class IsometricText {
                 "在两种模型模式下显示 VP 草地，沿用风摆和踩踏效果。质量与外观使用 VP“世界 / 草地”设置，草地不能设为关闭。设置自动保存。"),
         Map.entry("3D models off keeps the original world. Grass, accumulated snow and tracks, water effects, shadows and color style have independent switches. Changes are saved automatically.",
                 "关闭 3D 模型保留原版世界；草地、积雪与足迹、水面效果、阴影和色彩画风可分别开关，设置自动保存。"),
-        Map.entry("Off: original water. On: VP waves and water shading. Works independently of 3D models. Saved automatically.",
-                "关闭：使用原版水面；开启：使用 VP 波浪和水面光照。无需开启 3D 模型，设置自动保存。"),
+        Map.entry("Enable VP waves and water shading in either view. With PoolPit loaded, this preference is saved and the extra water layer stays off.",
+                "两种视角均可开启 VP 波浪和水面光照。加载 PoolPit 时会保留你的设置，并暂停叠加 VP 水面。"),
         Map.entry("VP 3D models are active in isometric view.", "状态：正在等距视角下使用 VP 3D 模型。"),
         Map.entry("On: VP world models in isometric view. Off: original world appearance with optional shadows and color style. Saved automatically.",
                 "开启：在等距视角下使用 VP 世界模型；关闭：保留原版外观，可单独叠加阴影和画风。设置自动保存。"),
@@ -105,8 +105,8 @@ public final class IsometricText {
         Map.entry("Shadow quality", "阴影质量"),
         Map.entry("Low", "低"), Map.entry("Medium", "中"), Map.entry("High", "高"),
         Map.entry("VP color style", "VP 色彩画风"),
-        Map.entry("Enhances contrast and colors without changing the original models. With 3D models on, adjusts VP lighting colors.",
-                "增强原版画面的明暗对比和色彩，不替换模型；开启 3D 模型时调节 VP 灯光画面色彩。"),
+        Map.entry("In classic view, color follows the selected VP pack's exposure, contrast, saturation and vibrance when available. Use the sliders below to fine-tune the result. Set strength to zero to keep the original colors.",
+                "原版外观会跟随所选 VP 着色器包提供的曝光、对比度、饱和度和自然饱和度。下方滑块可进一步微调，强度设为零即可保留原色。"),
         Map.entry("Style strength", "画风强度"),
         Map.entry("Exposure", "曝光"), Map.entry("Saturation", "饱和度"), Map.entry("Contrast", "对比度"),
         Map.entry("Graphics profile applied.", "已应用图形配置。"),
@@ -155,6 +155,7 @@ public final class IsometricText {
         if (text.startsWith("Viewpoint Isometric Plus is waiting: ")) {
             return "等距增强正在等待：" + text.substring("Viewpoint Isometric Plus is waiting: ".length())
                     .replace("Minecraft/Iris pack is active", "正在使用 Minecraft/Iris 着色器包")
+                    .replace("shader pack is loading", "正在加载着色器包")
                     .replace("shader pack is ", "着色器包为 ")
                     .replace("(use Default, Vivid, Somber, Library or True Weathers)", "（请选择 Default、Vivid、Somber、Library 或 True Weathers）")
                     .replace("unsupported upscaling mode", "不支持的升频模式")

@@ -78,7 +78,7 @@ public final class IsometricControls {
             }
             if (Main.lighting()) {
                 water = toggle("water", "VP water effects", ENVIRONMENT, false);
-                water.describe(IsometricText.localize("Off: original water. On: VP waves and water shading. Works independently of 3D models. Saved automatically."));
+                water.describe(IsometricText.localize("Enable VP waves and water shading in either view. With PoolPit loaded, this preference is saved and the extra water layer stays off."));
                 grass = toggle("grass", "VP grass in isometric view", ENVIRONMENT, false);
                 grass.describe(IsometricText.localize("Shows VP's grass in either model mode, including wind and trampling. Uses VP World / Grass quality and style; Grass must not be Off. Saved automatically."));
                 snow = toggle("snow", "Viewpoint snow and tracks", ENVIRONMENT, false);
@@ -96,7 +96,7 @@ public final class IsometricControls {
                         new String[] { "low", "medium", "high" }, 1);
                 quality.shownAs(new String[] { IsometricText.localize("Low"), IsometricText.localize("Medium"), IsometricText.localize("High") });
                 style = toggle("style", "VP color style", COLOR, true);
-                style.describe(IsometricText.localize("Enhances contrast and colors without changing the original models. With 3D models on, adjusts VP lighting colors."));
+                style.describe(IsometricText.localize("In classic view, color follows the selected VP pack's exposure, contrast, saturation and vibrance when available. Use the sliders below to fine-tune the result. Set strength to zero to keep the original colors."));
                 styleStrength = number("styleStrength", "Style strength", COLOR, 0f, 1f, .05f, 1f);
                 exposure = number("exposure", "Exposure", COLOR, .25f, 3f, .05f, 1f);
                 saturation = number("saturation", "Saturation", COLOR, 0f, 2f, .05f, 1f);
@@ -125,7 +125,7 @@ public final class IsometricControls {
         } else if (current == IsometricEffects.OFF || !matches(current)) {
             effects = new IsometricEffects(shadows.get(), shadowStrength.get(), softness.get(), distance.get(),
                     1024 << quality.get(), style.get(), styleStrength.get(), exposure.get(), saturation.get(), contrast.get(),
-                    water.get(), grass.get(), lightweightShadows.get(), snow.get());
+                    useWater(), grass.get(), lightweightShadows.get(), snow.get());
         }
         if (prepareButton.take()) {
             try {
@@ -145,12 +145,15 @@ public final class IsometricControls {
         }
     }
 
+    // Keep the saved toggle intact. Suppress duplicate water once at publication.
+    private static boolean useWater() { return water.get() && !PoolPitCompatibility.loaded(); }
+
     // A queued frame owns its immutable values. Only publish a new record after an edit.
     private static boolean matches(IsometricEffects e) {
         return e.shadows() == shadows.get() && e.shadowStrength() == shadowStrength.get()
                 && e.softness() == softness.get() && e.distance() == distance.get() && e.resolution() == (1024 << quality.get())
                 && e.style() == style.get() && e.styleStrength() == styleStrength.get() && e.exposure() == exposure.get()
-                && e.saturation() == saturation.get() && e.contrast() == contrast.get() && e.water() == water.get()
+                && e.saturation() == saturation.get() && e.contrast() == contrast.get() && e.water() == useWater()
                 && e.grass() == grass.get() && e.lightweightShadows() == lightweightShadows.get() && e.snow() == snow.get();
     }
 

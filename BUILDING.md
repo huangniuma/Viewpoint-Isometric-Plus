@@ -1,11 +1,12 @@
 # Build and CPU smoke verification
 
-Install Python 3.12. Use Windows PowerShell 5.1 or PowerShell 7 and a JDK with `java` and `jar` on `PATH` (tested with JDK 21). The 0.3.2 release build used Project Zomboid 42.23.0, Viewpoint 0.1.7.2 and ZombieBuddy 2.3.4. Install these dependencies separately. The game runtime in `jre64/bin/java.exe` runs the smoke probes against the game's real dependency classes.
+Install Python 3.12. Use Windows PowerShell 5.1 or PowerShell 7 and a JDK with `java` and `jar` on `PATH` (tested with JDK 21). The 0.3.4 release build used Project Zomboid 42.23.0, Viewpoint 0.1.7.2 and ZombieBuddy 2.3.4. Install these dependencies separately. The game runtime in `jre64/bin/java.exe` runs the smoke probes against the game's real dependency classes.
 
-The builder and the add-on check the SHA-256 digest of `Viewpoint.jar`. The older combination passed offline regression checks.
+The builder and the add-on check the SHA-256 digest of `Viewpoint.jar`. The December 20 update kept the same Viewpoint version number. Both 0.1.7.2 files below are supported. The 42.22.2 combination passed offline regression checks. PZ Optimization is optional and is not needed to build or run the smoke checks.
 
 | Project Zomboid | Viewpoint | SHA-256 of `Viewpoint.jar` |
 | --- | --- | --- |
+| 42.23.0 | 0.1.7.2 (December 20) | `2acbefd11a7676c28efa661d440967c75ae992156b6ea52b2b35b38597f7f4bc` |
 | 42.23.0 | 0.1.7.2 | `5094c574ec906308dfdad8fbba67c63ba7dbbb2364f1647093fa43772082c485` |
 | 42.22.2 | 0.1.7 | `8d0d5a73227d3ba0724cab076f621435ebaed8ed2c73bfaf7d32a90b0a249e1f` |
 

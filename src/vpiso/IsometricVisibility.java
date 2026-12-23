@@ -40,7 +40,15 @@ public final class IsometricVisibility {
         // square reference itself. Other cases carry the full record.
         final IdentityHashMap<Object, Object> objects = new IdentityHashMap<>();
         ObjectDecision last;
-        void clear() { squares.clear(); objects.clear(); last = null; }
+        Object lastSquare;
+        SquareDecision lastRule;
+        void clear() {
+            if (!squares.isEmpty()) squares.clear();
+            if (!objects.isEmpty()) objects.clear();
+            last = null;
+            lastSquare = null;
+            lastRule = null;
+        }
     }
     private record SquareDecision(int player, int rule) {}
     private static final SquareDecision[] LOCAL_RULES = {
@@ -130,8 +138,8 @@ public final class IsometricVisibility {
                 if (object >= 0 && (object >>> 16) < 64
                         && (visible.squares & (1L << (object >>> 16))) == 0) {
                     // The draw plan must never see extra packed-only exclusions.
-                    if (hiddenPacked == visible.hiddenObjects) hiddenPacked = new HashSet<>(hiddenPacked);
-                    hiddenPacked.add(object);
+                    if (hiddenPacked == visible.hiddenObjects) hiddenPacked = new HiddenOwners(hiddenPacked);
+                    hiddenPacked.add(NativeObjectState.ownerKey(object));
                 }
             }
             if (!hiddenPacked.isEmpty()) packedHidden.put(index, hiddenPacked);
@@ -163,6 +171,8 @@ public final class IsometricVisibility {
         int rule = squareRule(api, cutaways, player, square);
         if (rule < 0 || !allowObject(api, square, object, player, rule == 1)) return 0f;
         if (object == null) return 1f;
+        float recorded = NativeObjectState.classifiedAlpha(object);
+        if (!Float.isNaN(recorded)) return recorded;
         ObjectRenderInfo info = ((IsoObject) object).getRenderInfo(player);
         float alpha = objectTargetAlpha((IsoObject) object, player, info.targetAlpha);
         alpha = Float.isFinite(alpha) ? Math.max(0f, Math.min(1f, alpha)) : 0f;
@@ -179,7 +189,10 @@ public final class IsometricVisibility {
         int[] objects = (int[]) GameAccess.field("viewpoint.render.ChunkMeshData", "modelObjects", scene.meshes[index]);
         if (objects == null) return false;
         Set<Integer> owners = new LinkedHashSet<>();
-        for (int object : objects) if (!hidden.contains(object)) owners.add(object);
+        for (int object : objects) {
+            Integer key = NativeObjectState.ownerKey(object);
+            if (!hidden.contains(key)) owners.add(key);
+        }
         for (int owner : owners) GameAccess.call("viewpoint.render.PackDraws", "collectObject", null,
                 new Class<?>[] {SceneData.class, int.class, long.class, int.class}, scene, index, squares, owner);
         return true;
@@ -202,8 +215,8 @@ public final class IsometricVisibility {
             List<?> objects = ((IsoGridSquare) nativeSquare).getObjects();
             for (int i = 0; i < objects.size(); i++) {
                 if (allowObject(api, nativeSquare, objects.get(i), playerIndex, rule == 1)) continue;
-                if (hiddenObjects.isEmpty()) hiddenObjects = new HashSet<>();
-                hiddenObjects.add(square << 16 | i);
+                if (hiddenObjects.isEmpty()) hiddenObjects = new HiddenOwners();
+                hiddenObjects.add(NativeObjectState.ownerKey(square << 16 | i));
             }
         }
         // Wall shape/partial alpha still comes from NativeWallCutaway. Object None/zero
@@ -281,12 +294,16 @@ public final class IsometricVisibility {
     // -1 hidden, 0 visible, 1 forced. Never advance native alpha here.
     private static int squareRule(Bindings api, Object cutaways, int player, Object square) {
         CaptureQueries queries = QUERIES.get();
-        SquareDecision prior = queries == null ? null : queries.squares.get(square);
+        SquareDecision prior = queries == null ? null :
+                queries.lastSquare == square ? queries.lastRule : queries.squares.get(square);
         if (prior != null && prior.player == player) return prior.rule;
         int rule = !readShouldRender(api, cutaways, player, square) ? -1
                 : readForced(api, cutaways, player, square) ? 1 : 0;
-        if (queries != null) queries.squares.put(square,
-                player == 0 ? LOCAL_RULES[rule + 1] : new SquareDecision(player, rule));
+        if (queries != null) {
+            queries.lastRule = player == 0 ? LOCAL_RULES[rule + 1] : new SquareDecision(player, rule);
+            queries.lastSquare = square;
+            queries.squares.put(square, queries.lastRule);
+        }
         return rule;
     }
 
@@ -351,7 +368,7 @@ public final class IsometricVisibility {
                         int object = spans[span * 3];
                         boolean hidden = object >= 0 && (object >>> 16) < 64
                                 && ((visible.squares & (1L << (object >>> 16))) == 0
-                                    || visible.hiddenObjects.contains(object));
+                                    || visible.hiddenObjects.contains(NativeObjectState.ownerKey(object)));
                         if (!hidden) continue;
                         addRange(scene, start, page, first, Math.max(first, cut) - first);
                         first = Math.min(end, cutEnd);
@@ -398,6 +415,56 @@ public final class IsometricVisibility {
 
     private record ChunkLevel(int x, int y, int level) {}
     private record Masks(long squares, Set<Integer> hiddenObjects) {}
+
+    /** Private append-only exclusions. A hidden row of 64 tiles usually has
+     * the same few object indices. Store one bit per tile for each such index.
+     * Preserve every other key, including out-of-range third-party records. */
+    private static final class HiddenOwners extends java.util.AbstractSet<Integer> {
+        private final long[] tiles;
+        private Set<Integer> extra;
+        private int size;
+        HiddenOwners() { tiles = new long[4]; }
+        HiddenOwners(Set<Integer> original) {
+            if (original instanceof HiddenOwners other) {
+                tiles = other.tiles.clone();
+                if (other.extra != null) extra = new HashSet<>(other.extra);
+                size = other.size;
+            } else {
+                tiles = new long[4];
+                addAll(original);
+            }
+        }
+        public int size() { return size; }
+        public boolean add(Integer owner) {
+            int key = owner;
+            if ((key & ~0x003f0003) == 0) {
+                int index = key & 3;
+                long tile = 1L << (key >>> 16);
+                if ((tiles[index] & tile) != 0) return false;
+                tiles[index] |= tile;
+            } else {
+                if (extra == null) extra = new HashSet<>();
+                if (!extra.add(owner)) return false;
+            }
+            size++;
+            return true;
+        }
+        public boolean contains(Object owner) {
+            if (!(owner instanceof Integer key)) return false;
+            return (key & ~0x003f0003) == 0
+                    ? (tiles[key & 3] & (1L << (key >>> 16))) != 0
+                    : extra != null && extra.contains(key);
+        }
+        // Only inspection needs enumeration. Rendering uses membership directly.
+        public java.util.Iterator<Integer> iterator() {
+            var entries = new java.util.ArrayList<Integer>(size);
+            for (int i = 0; i < tiles.length; i++)
+                for (long row = tiles[i]; row != 0; row &= row - 1)
+                    entries.add(NativeObjectState.ownerKey(Long.numberOfTrailingZeros(row) << 16 | i));
+            if (extra != null) entries.addAll(extra);
+            return Collections.unmodifiableList(entries).iterator();
+        }
+    }
 
     private static final class BindingsHolder {
         private static final Bindings API = new Bindings();

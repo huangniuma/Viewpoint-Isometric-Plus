@@ -26,6 +26,7 @@ public final class NativeOverlayDrawer extends TextureDraw.GenericDrawer {
     public final NativeVPWaterOverlay.Snapshot water = new NativeVPWaterOverlay.Snapshot();
     public final NativeRelightMask relightMask=new NativeRelightMask();
     public IsometricEffects effects = IsometricEffects.DEFAULT;
+    public NativeStyle.Grade grade = NativeStyle.NEUTRAL;
     public boolean releaseScene = true;
     public float waterDepthBias = .001f;
     public RotationCamera.Snapshot rotation;
@@ -42,11 +43,18 @@ public final class NativeOverlayDrawer extends TextureDraw.GenericDrawer {
         int nativeGround=NativeGround.texture();
         int nativeOcclusion=NativeGround.occlusionTexture();
         int nativeFloor=NativeGround.floorTexture();
-        overlay.ground(nativeGround);
+        overlay.ground(NativeGround.receiverSubmitted()?nativeGround:0);
         overlay.metadata(nativeOcclusion);
         overlay.floor(nativeFloor);
         overlay.relight(NativeGround.relightTexture(),NativeGround.relightValidity(),relightMask);
         NativeGround.finish();
+        // A pack can be unloaded between capture and the queued draw. Keep the
+        // original framebuffer intact and let the next ready frame resume.
+        if (!IsometricBridge.shaderReady(viewpoint.platform.ShaderPacks.active())
+                || !IsometricBridge.shaderReady(viewpoint.platform.GlProgram.pack())) {
+            Retirement.drawn(frame.number);
+            return;
+        }
         int program = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
         int drawFbo = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         int readFbo = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
@@ -85,6 +93,7 @@ public final class NativeOverlayDrawer extends TextureDraw.GenericDrawer {
                 }
                 IsometricBridge.rendering(null);
             }
+            overlay.grade(grade);
             overlay.draw(shadowReceiver, effects, map, matrices, texels, range, size, count, frame.scene.sunStrength);
         } catch (Throwable error) {
             IsometricBridge.fail("rendering", error);

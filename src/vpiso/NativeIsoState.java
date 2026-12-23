@@ -1,12 +1,16 @@
 package vpiso;
 
 import java.util.ArrayList;
+import zombie.iso.IsoCell;
+import zombie.iso.IsoChunkMap;
+import zombie.iso.IsoWorld;
+import zombie.iso.fboRenderChunk.FBORenderCell;
+import zombie.iso.fboRenderChunk.FBORenderLevels;
 
 /** Keeps native visibility and interaction state alive when only the world drawing is replaced. */
 public final class NativeIsoState {
     private static final String CELL = "zombie.iso.fboRenderChunk.FBORenderCell";
     private static final String CUTS = "zombie.iso.fboRenderChunk.FBORenderCutaways";
-    private static final String LEVELS = "zombie.iso.fboRenderChunk.FBORenderLevels";
     private static final Class<?>[] INT = { int.class };
     // 42.23 retains the per-player occlusion grid, but removed the
     // separate IsoCell tile bounds and the previous-origin light counter.
@@ -18,6 +22,34 @@ public final class NativeIsoState {
     private static boolean announced;
     private static boolean nativeNeedsRebuild;
     public static void newSession() { announced = nativeNeedsRebuild = false; }
+
+    static IsoCell currentCell() {
+        IsoWorld world = IsoWorld.instance;
+        return world == null ? null : world.currentCell;
+    }
+
+    /** FBORenderCell.Reset leaves its old cell until the next native render. */
+    static boolean ready(Object cell, int player) {
+        if (!(cell instanceof IsoCell live) || live != currentCell()) return false;
+        IsoChunkMap[] maps = live.chunkMap;
+        if (maps == null || player < 0 || player >= maps.length || maps[player] == null) return false;
+        var chunks = maps[player].getChunks();
+        int side = IsoChunkMap.chunkGridWidth;
+        return chunks != null && side > 0 && chunks.length >= side * side;
+    }
+
+    /** Never redirect the singleton here. Vanilla must adopt a new world itself.
+     * False leaves the caller's pending work intact for the next valid frame. */
+    static boolean invalidate(Object cell, int player) {
+        FBORenderCell renderer = FBORenderCell.instance;
+        if (renderer.cell != cell || !ready(cell, player)) return false;
+        boolean cache = FBORenderLevels.clearCachedSquares;
+        FBORenderLevels.clearCachedSquares = true;
+        try {
+            GameAccess.call(CELL, "invalidateAll", renderer, INT, player);
+            return true;
+        } finally { FBORenderLevels.clearCachedSquares = cache; }
+    }
 
     public static Object refresh(Object cell, Object player, int playerIndex) {
         RotationCamera.Snapshot previousRotation = RotationBounds.begin(RotationCamera.snapshot());
@@ -41,7 +73,7 @@ public final class NativeIsoState {
         int level = (int) Math.floor(PoolPitNativeView.height(GameAccess.coordinate(player, "getZ")));
         int previous = ((Number) GameAccess.field(state.getClass().getName(), "lastZ", state)).intValue();
         if (previous != level) {
-            if ((previous < 0) != (level < 0)) GameAccess.call(CELL, "invalidateAll", renderer, INT, playerIndex);
+            if ((previous < 0) != (level < 0)) invalidate(cell, playerIndex);
             GameAccess.set("zombie.characters.IsoPlayer", "dirtyRecalcGridStack", player, true);
             GameAccess.set(state.getClass().getName(), "lastZ", state, level);
             GameAccess.call(CELL, "checkSeenRooms", renderer,
@@ -105,14 +137,7 @@ public final class NativeIsoState {
 
     /** Native textures were not drawn while enhanced; rebuild them before returning to vanilla. */
     public static boolean original() {
-        if (nativeNeedsRebuild) {
-            boolean oldCache = (Boolean) GameAccess.field(LEVELS, "clearCachedSquares", null);
-            GameAccess.set(LEVELS, "clearCachedSquares", null, true);
-            try {
-                GameAccess.call(CELL, "invalidateAll", GameAccess.field(CELL, "instance", null), INT, 0);
-                nativeNeedsRebuild = false;
-            } finally { GameAccess.set(LEVELS, "clearCachedSquares", null, oldCache); }
-        }
+        if (nativeNeedsRebuild && invalidate(currentCell(), 0)) nativeNeedsRebuild = false;
         return false;
     }
 

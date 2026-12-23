@@ -1,16 +1,20 @@
 # Viewpoint Isometric Plus / Viewpoint 等距增强
 
-Version / 版本 0.3.2
+Version / 版本 0.3.4
 
 Authors / 作者：Hesin, GPT6
 
 AI-assisted writing / AI 辅助撰稿：ChatGPT
 
-[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842962628) · [0.3.2 ZIP](https://github.com/huangniuma/Viewpoint-Isometric-Plus/releases/download/v0.3.2/Viewpoint_Isometric_Plus_0.3.2.zip) · [Build instructions / 构建说明](BUILDING.md)
+[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842962628) · [0.3.4 ZIP](https://github.com/huangniuma/Viewpoint-Isometric-Plus/releases/download/v0.3.4/Viewpoint_Isometric_Plus_0.3.4.zip) · [Build instructions / 构建说明](BUILDING.md)
 
 在《僵尸毁灭工程》原版等距视角中使用 Viewpoint 的阴影、色彩、水面、草地以及积雪与足迹，并可选择开启 3D 模型与视角旋转。各项效果可独立设置，保留已有配置。
 
 Use Viewpoint shadows, color, water, grass, accumulated snow and tracks in Project Zomboid's original isometric view, with optional 3D models and camera rotation. Effects are configured independently; existing preferences are retained.
+
+**PZ Optimization（PZO）完全可选。** 0.3.4 恢复了新版 Viewpoint 0.1.7.2 的设置入口，修复了经典视角下因 PPR 反射或区块批量合成而消失的地面投影。无需更改 PZO 选项。两个组件同时启用时，彼此无需指定加载顺序。
+
+**PZ Optimization (PZO) is optional.** Version 0.3.4 restores the settings panel with the updated Viewpoint 0.1.7.2 and fixes missing ground shadows in classic view with PPR reflections or batched chunk compositing. Keep your PZO settings. The two isometric modules can load in either order.
 
 ## 启用与设置 / Activation and settings
 
@@ -37,12 +41,12 @@ Enable the matching Viewpoint version and ZombieBuddy 2.3.4, then choose a combi
 
 | Project Zomboid | Viewpoint | ZombieBuddy | 验证范围 / Checks |
 | --- | --- | --- | --- |
-| 42.23.0 | 0.1.7.2 | 2.3.4 | 单人实机，分别单开和双开 / Single-player runs with each module separately and both together |
+| 42.23.0 | 0.1.7.2 | 2.3.4 | 两种 PZO 配置单人实机，无 PZO 离线检查 / Two single-player configurations with PZO and offline checks without PZO |
 | 42.22.2 | 0.1.7 | 2.3.4 | 离线回归 / Offline regression checks |
 
-本次未实测联机、True Weathers 和 Project Reflections。若 Viewpoint 的 JAR 摘要不匹配，模组会停用并在日志提示。
+本次未实测联机、True Weathers 和 Project Reflections。首次切换视角仍可能短暂停顿。若 Viewpoint 的 JAR 摘要不匹配，模组会停用并在日志提示。
 
-Multiplayer, True Weathers and Project Reflections were not tested for this release. An unrecognized Viewpoint JAR disables the add-on and produces a log message.
+Multiplayer, True Weathers and Project Reflections were not tested for this release. The first view change can still cause a pause. An unrecognized Viewpoint JAR disables the add-on and produces a log message.
 
 普通联机仅需按 Viewpoint 和 ZombieBuddy 的安装要求在客户端启用。本模组的 Java 文件位于客户端目录，专用服务器会跳过加载；不增加网络包、不替代原版权限或动作校验。本地分屏仍沿用原有支持边界。断线重进或切换存档会清理上一会话的临时状态，并保留设置。
 
@@ -57,6 +61,24 @@ The internal mod ID `VPIsometricLighting` and saved `vpiso.*` keys are retained.
 允许所有人修改、二次创作和再发布本模组，无需另行申请许可。授权适用于本模组的原创内容；第三方内容仍遵循各自的许可。详见 [LICENSE](LICENSE) 与 [NOTICE.md](NOTICE.md)。
 
 Everyone may modify, create derivative works from, and redistribute this mod, including publishing modified versions, without requesting further permission. This covers the mod's original contributions; third-party content retains its own terms. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
+
+## 0.3.4
+
+### 中文
+
+- **PZ Optimization（PZO）完全可选。** 修复经典视角下 PPR 反射或区块批量合成导致人物、围栏等物体的地面投影消失。无需改动反射或光照设置。采集地面阴影、草地或积雪时可能增加绘制调用，其他阶段沿用 PZO 原有选择。
+- 适配 12 月 20 日更新的 Viewpoint 0.1.7.2，恢复受影响的设置入口。修复退回主菜单再读档时，阴影缓存访问旧地图引发的一种黑屏报错。
+- 经典视角可读取画风的调色参数。在「色彩」中开启「VP 色彩画风」，把强度调到大于零。减少区块和物件绘制时的重复查询和临时分配，避免与 PoolPit 重复绘制水面。
+
+两个组件请一起更新，按原来的组合启用。只想要经典光影可单开「Viewpoint 等距增强」。两个都启用时，组件之间无需指定先后顺序。完全退出并重启游戏，按 Delete → 选项 → Viewpoint 等距增强。原有偏好会保留。
+
+### English
+
+- **PZ Optimization (PZO) is optional.** Fixed missing ground shadows from characters, fences and other objects in classic view with PPR reflections or batched chunk compositing. Keep your reflection and lighting settings. Collecting shadow, grass or snow data can add draw calls. Other passes keep PZO’s batching choice.
+- Added support for the December 20 build of Viewpoint 0.1.7.2 and restored the settings panel on that build. Fixed one cause of a black screen when reloading a save after returning to the main menu.
+- Classic view now uses color settings from the selected shader pack. Enable VP color style under Color and set Style strength above zero. Reduced repeated queries and temporary allocations while drawing chunks and objects. PoolPit users avoid a duplicate water pass.
+
+Update both modules together and keep your preferred combination enabled. For classic effects alone, enable Viewpoint Isometric Plus. If you enable both modules, either order works. Restart the game completely, then press Delete → Options → Viewpoint Isometric Plus. Your preferences carry over.
 
 ## 0.3.2
 

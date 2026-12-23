@@ -7,10 +7,10 @@ import me.zed_0xff.zombie_buddy.Patch;
 @Patch(className="zombie.iso.IsoCell", methodName="render", strictMatch=true)
 public final class Patch_NativeOverlay {
     @Patch.OnEnter
-    public static void enter() { IsometricBridge.beforeNativeWorld(); }
+    public static void enter(@Patch.This Object cell) { IsometricBridge.beforeNativeWorld(cell); }
     @Patch.OnExit(onThrowable=Throwable.class)
-    public static void exit(@Patch.This Object cell) {
-        try { if (vpiso.Main.compatible) IsometricBridge.afterNativeWorld(cell); }
+    public static void exit(@Patch.This Object cell, @Patch.Thrown Throwable error) {
+        try { if (error == null && vpiso.Main.compatible) IsometricBridge.afterNativeWorld(cell); }
         finally { IsometricBridge.finishNativeWorld(); }
     }
 }

@@ -24,7 +24,7 @@ public final class NativeObjectState {
             for (int i = 0; i < 16; i++) OWNER_KEYS[tile * 16 + i] = tile << 16 | i;
     }
 
-    private static Integer ownerKey(int owner) {
+    static Integer ownerKey(int owner) {
         if ((owner & ~0x003f000f) != 0) return owner;
         return OWNER_KEYS[(owner >>> 16) * 16 + (owner & 15)];
     }
@@ -40,11 +40,17 @@ public final class NativeObjectState {
     // A crown override uses sample identity. Trees always keep their own
     // entries, as do all wall, pick, fade and character records.
     private static final Sample OPAQUE = new Sample(1f, 0);
+    private static final Sample HIDDEN = new Sample(0f, 0);
     private final IdentityHashMap<Object, Sample> sources = new IdentityHashMap<>();
+    // Classification, alpha and mesh submission often visit the same source
+    // back-to-back. Only remember an entry already in this frame's source table.
+    private Object lastSource;
+    private Sample lastSample;
     // A native alpha callback may record a sample or start another capture.
     private long sourceRevision;
     private final IsometricVisibility.CaptureQueries visibility = new IsometricVisibility.CaptureQueries();
     private final Map<Integer, Map<Integer, Sample>> meshes = new HashMap<>();
+    private OwnerTable[] previous = new OwnerTable[0];
     private final Map<Integer, Sample> models = new HashMap<>();
     private final IdentityHashMap<Sample,Integer> crowns=new IdentityHashMap<>();
     private final List<Object> ids = new ArrayList<>();
@@ -75,6 +81,16 @@ public final class NativeObjectState {
     public void beginCapture(Frame frame) {
         this.frame = frame;
         sourceRevision++;
+        lastSource = lastSample = null;
+        // This drawer owns one of the three frame buffers. Recycle only its
+        // preceding completed tables, never a map currently inside a callback.
+        int slots = frame.scene.meshes.length;
+        if (previous.length < slots) previous = new OwnerTable[slots];
+        else Arrays.fill(previous, null);
+        for (var entry : meshes.entrySet()) {
+            int slot = entry.getKey();
+            if (slot >= 0 && slot < slots && entry.getValue() instanceof OwnerTable table) previous[slot] = table;
+        }
         sources.clear(); meshes.clear(); models.clear(); crowns.clear(); ids.clear(); ids.add(null); assisted.clear();
         ask = MousePick.ask; yaw = RotationCamera.yawDegrees();
         generation = pickGeneration; capturedAt = System.nanoTime();
@@ -91,12 +107,21 @@ public final class NativeObjectState {
 
     public static void endCapture() { IsometricVisibility.endCapture(); CAPTURE.remove(); }
 
+    /** A successful classification just stepped the source's native alpha.
+     * Reuse that value only while it is the last recorded sample. Trees have
+     * their own animated target, which must still be read on every query. */
+    static float classifiedAlpha(Object object) {
+        NativeObjectState state = CAPTURE.get();
+        return state != null && state.lastSource == object && !(object instanceof zombie.iso.objects.IsoTree)
+                ? state.lastSample.alpha : Float.NaN;
+    }
+
     /** Frame-owned native crown alpha; wall-code bits are unused by these tree sources. */
     public static void treeCrown(Frame frame,Object tree,float alpha) {
         NativeObjectState state=CAPTURE.get();
         if(state==null || state.frame!=frame)return;
         Sample sample=state.sources.get(tree);
-        if(sample!=null && sample!=OPAQUE)state.crowns.put(sample,0x04000000 | Math.round(Math.max(0f,Math.min(1f,alpha))*255f)<<16);
+        if(sample!=null && sample!=OPAQUE && sample!=HIDDEN)state.crowns.put(sample,0x04000000 | Math.round(Math.max(0f,Math.min(1f,alpha))*255f)<<16);
     }
 
     /** Reuse the game's actual alpha step, once per source and captured frame. */
@@ -105,7 +130,7 @@ public final class NativeObjectState {
         if (state == null || object == null) return target;
         // NativeTrees owns the original bark/leaf transition and its animation step.
         if (object instanceof zombie.iso.objects.IsoTree) return target;
-        Sample prior = state.sources.get(object);
+        Sample prior = object == state.lastSource ? state.lastSample : state.sources.get(object);
         if (prior != null) return prior.alpha;
         zombie.iso.IsoObject nativeObject = (zombie.iso.IsoObject) object;
         long before = state.sourceRevision;
@@ -137,13 +162,15 @@ public final class NativeObjectState {
 
     private Sample sample(Object source, float alpha) {
         if (source == null) return OPAQUE;
-        Sample old = sources.get(source);
+        Sample old = source == lastSource ? lastSample : sources.get(source);
         if (old != null) return old;
         return recordSample((zombie.iso.IsoObject) source, alpha);
     }
 
     private void remember(Object source, Sample sample) {
         sources.put(source, sample);
+        lastSource = source;
+        lastSample = sample;
         sourceRevision++;
     }
 
@@ -172,8 +199,11 @@ public final class NativeObjectState {
             int tile = (square.x & 7) | (square.y & 7) << 3;
             id |= ((faces << 6 | tile) + 1) << 16;
         }
-        Sample sample = id == 0 && alpha == 1f && !(nativeObject instanceof zombie.iso.objects.IsoTree)
-                ? OPAQUE : new Sample(alpha, id);
+        Sample sample;
+        if (id == 0 && !(nativeObject instanceof zombie.iso.objects.IsoTree) && alpha == 1f) sample = OPAQUE;
+        else if (id == 0 && !(nativeObject instanceof zombie.iso.objects.IsoTree)
+                && Float.floatToRawIntBits(alpha) == 0) sample = HIDDEN;
+        else sample = new Sample(alpha, id);
         remember(nativeObject, sample);
         if (candidate) {
             ids.add(nativeObject);
@@ -200,23 +230,59 @@ public final class NativeObjectState {
         return true;
     }
 
+    /** The original HashMap insertion order determines mouse IDs. A cached
+     * layout is valid only for the same ordered keys, duplicates included.
+     * No meshes, squares, characters or source objects are retained here. */
+    private static final class OwnerTable extends HashMap<Integer, Sample> {
+        private static final long serialVersionUID = 1L;
+        private final int[] keys;
+        private final Map.Entry<Integer, Sample>[] ordered;
+        @SuppressWarnings("unchecked")
+        OwnerTable(int[] spans, int[] packed, int count) {
+            keys = new int[count];
+            int n = 0;
+            if (spans != null) for (int i = 0; i < spans.length; i += 3) keys[n++] = spans[i];
+            if (packed != null) System.arraycopy(packed, 0, keys, n, packed.length);
+            for (int key : keys) put(ownerKey(key), null);
+            // The table is structurally frozen. Walk its entries in exactly the
+            // original hash iteration order without rescanning empty buckets.
+            ordered = entrySet().toArray(Map.Entry[]::new);
+        }
+        boolean matches(int[] spans, int[] packed, int count) {
+            if (keys.length != count) return false;
+            int n = 0;
+            if (spans != null) for (int i = 0; i < spans.length; i += 3)
+                if (keys[n++] != spans[i]) return false;
+            if (packed != null) for (int key : packed) if (keys[n++] != key) return false;
+            return true;
+        }
+    }
+
     public static void mesh(Frame frame, Object cell, int index, int x, int y, int player) {
         NativeObjectState state = CAPTURE.get();
         if (state == null || state.frame != frame) return;
         ChunkMeshData mesh = frame.scene.meshes[index];
-        Map<Integer, Sample> samples = new HashMap<>();
         int[] spans = (int[]) GameAccess.field("viewpoint.render.ChunkMeshData", "spans", mesh);
         int[] packed = (int[]) GameAccess.field("viewpoint.render.ChunkMeshData", "modelObjects", mesh);
-        if (spans != null) for (int i = 0; i < spans.length; i += 3) samples.put(ownerKey(spans[i]), null);
-        if (packed != null) for (int owner : packed) samples.put(ownerKey(owner), null);
-        for (Map.Entry<Integer, Sample> entry : samples.entrySet()) {
+        int count = (spans == null ? 0 : (spans.length + 2) / 3) + (packed == null ? 0 : packed.length);
+        if (count == 0) {
+            state.meshes.put(index, Collections.emptyMap());
+            return;
+        }
+        OwnerTable samples = null;
+        if (index < state.previous.length) {
+            samples = state.previous[index];
+            state.previous[index] = null;
+        }
+        if (samples == null || !samples.matches(spans, packed, count)) samples = new OwnerTable(spans, packed, count);
+        for (Map.Entry<Integer, Sample> entry : samples.ordered) {
             int owner = entry.getKey();
-            if (owner < 0 || owner >>> 16 >= 64) continue;
+            if (owner < 0 || owner >>> 16 >= 64) continue; // permanently invalid key
             int tile = owner >>> 16;
             zombie.iso.IsoGridSquare square = ((zombie.iso.IsoCell) cell).getGridSquare(x + tile % 8, y + tile / 8, mesh.level);
-            if (square == null) continue;
+            if (square == null) { entry.setValue(null); continue; }
             List<?> objects = square.getObjects();
-            if ((owner & 65535) >= objects.size()) continue;
+            if ((owner & 65535) >= objects.size()) { entry.setValue(null); continue; }
             Object object = objects.get(owner & 65535);
             float alpha = IsometricVisibility.objectAlpha(frame, square, object, player);
             entry.setValue(state.sample(object, alpha));

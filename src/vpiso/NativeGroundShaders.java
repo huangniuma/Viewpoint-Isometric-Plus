@@ -6,6 +6,12 @@ import java.util.regex.Pattern;
 /** Carries the original renderer's ground RGB contribution alongside its unchanged image. */
 public final class NativeGroundShaders {
     private static final Pattern MAIN = Pattern.compile("void\\s+main\\s*\\(\\s*(?:void\\s*)?\\)");
+    private static final Pattern COMMENTS = Pattern.compile("//[^\\r\\n]*|/\\*[\\s\\S]*?\\*/");
+    private static final Pattern CHUNK_MAIN = Pattern.compile("\\bvoid\\s+main\\s*\\(\\s*(?:void\\s*)?\\)(?=\\s*\\{)");
+    private static final String PZO_PASS = "(pzChunkMain|pzCloudInner|pzReliefInner|pzGrHazeInner)";
+    private static final Pattern PASS_BODY = Pattern.compile("\\bvoid\\s+"+PZO_PASS+"\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{");
+    private static final Pattern PASS_CALL = Pattern.compile("\\b"+PZO_PASS+"\\s*\\(\\s*\\)\\s*;");
+    private static final Pattern COLOR_FETCH = Pattern.compile("\\bc\\s*=\\s*((\\w+)\\(\\s*DIFFUSE\\s*,\\s*[^;()]+\\))\\s*;");
     private static final Pattern OUTPUT = Pattern.compile("(?m)(?:layout\\s*\\(\\s*location\\s*=\\s*(\\d+)\\s*\\)\\s*)?out\\s+vec4\\s+(\\w+)\\s*;");
     public static final boolean PZO_FINAL = pzoFinal();
 
@@ -26,12 +32,24 @@ public final class NativeGroundShaders {
     public static String rewrite(String path, String source) {
         if (path == null || source == null || !path.endsWith(".frag")
                 || source.contains("VPISO_GROUND_CONTRIBUTION")) return source;
+        String input=source;
         source=source.replace("\uFEFF", "");
         Matcher main = MAIN.matcher(source);
         if (!main.find()) return source;
         String file = path.replace('\\', '/');
         file = file.substring(file.lastIndexOf('/') + 1);
         boolean chunk = file.equals("chunkShader.frag") || file.matches("pzopt_(?:swChunk|sfChunk|chunkBase|chunkStock)\\.frag");
+        Matcher fetch=null;
+        if(chunk) {
+            // Ignore commented-out entry points while keeping offsets into the original GLSL.
+            String code=COMMENTS.matcher(source).replaceAll(m -> " ".repeat(m.end()-m.start()));
+            main=CHUNK_MAIN.matcher(code);
+            if(!main.find() || !code.contains("texCoord"))return input;
+            fetch=chunkFetch(code,main.end());
+            if(fetch==null)return input;
+            // Keep PZO's outer entry intact, including its early returns and image stores.
+            source=source.substring(0,main.start())+"void vpIsoOriginalMain()"+source.substring(main.end());
+        }
         String value;
         String header = "\n// VPISO_GROUND_CONTRIBUTION\nuniform float vpIsoGroundTag;\n"
                 + "uniform float vpIsoGrassMaskOn;\nuniform float vpIsoGrassOccluder;\nuniform float vpIsoFloorLevel;\nuniform float vpIsoMetadataStraight;\nuniform float vpIsoWallOwner;\nuniform float vpIsoSourceOwner;\n";
@@ -53,10 +71,10 @@ public final class NativeGroundShaders {
             Matcher outputs = OUTPUT.matcher(source);
             value = null;
             while (outputs.find()) {
-                if ("7".equals(outputs.group(1))) return source;
+                if ("7".equals(outputs.group(1))) return input;
                 if (value == null || "0".equals(outputs.group(1))) value = outputs.group(2);
             }
-            if (value == null) return source;
+            if (value == null) return input;
             output = "vpIsoGroundOutput";
             maskOutput="vpIsoOcclusionOutput";
             relightOutput="vpIsoRelightOutput"; validOutput="vpIsoRelightValidity"; floorOutput="vpIsoFloorOutput";
@@ -89,19 +107,14 @@ public final class NativeGroundShaders {
         String floorMoments=alpha+" * vpIsoGroundTag * vec3(vpIsoFloorLevel,vpIsoFloorLevel*vpIsoFloorLevel,1.0)";
         if (chunk) {
             // Same original chunk UV and native color/visibility modulation, including PZO lighting.
-            if (!source.contains("DIFFUSE") || !source.contains("texCoord")) return source;
             header += "uniform sampler2D vpIsoGroundTexture;\nuniform sampler2D vpIsoOcclusionTexture;\nuniform sampler2D vpIsoFloorTexture;\n";
-            // Select the native color assignment. An earlier alpha-only fetch may
-            // live inside a disabled #ifdef, with an undefined optional LOD macro.
-            Matcher fetch=Pattern.compile("\\bc\\s*=\\s*((\\w+)\\(\\s*DIFFUSE\\s*,\\s*[^;()]+\\))")
-                    .matcher(source.substring(MAIN.matcher(source).results().findFirst().orElseThrow().start()));
-            if(!fetch.find()) return source;
             String original=fetch.group(1), ground=original.replace("DIFFUSE","vpIsoGroundTexture");
             String metadataFetch=null;
             if(source.contains("vec4 pzsfFetch(")) {
                 int start=source.indexOf("vec4 pzsfMagnify("), endStart=source.indexOf("vec4 pzsfFetch(");
-                if(start<0) return source;
+                if(start<0 || start>=endStart)return input;
                 int end=bodyEnd(source,source.indexOf('{',endStart));
+                if(end<0)return input;
                 // Coverage and height moments are linear data. A color-only gamma
                 // average destroys their variance/ownership even at identical UVs.
                 String helpers=source.substring(start,end).replace("pzsf","vpIsoMetadata")
@@ -116,7 +129,7 @@ public final class NativeGroundShaders {
                 int start=source.indexOf("vec4 pzSwFetch(");
                 int open=source.indexOf('{',start), end=bodyEnd(source,open);
                 Matcher cached=Pattern.compile("\\bpzSwC0\\s*=\\s*([^;]+);").matcher(source);
-                if(start<0 || open<0 || !cached.find()) return source;
+                if(start<0 || end<0 || !cached.find()) return input;
                 String helper=source.substring(start,end).replace("pzSwFetch(","vpIsoGroundFetch(")
                         .replace("pzSwC0","("+cached.group(1).replace("DIFFUSE","s")+")");
                 String metadataHelper=helper.replace("vpIsoGroundFetch(","vpIsoSwayMetadataFetch(")
@@ -158,7 +171,7 @@ public final class NativeGroundShaders {
         } else {
             contribution = value + ".rgb * vpIsoGroundTag";
         }
-        source = MAIN.matcher(source).replaceFirst("void vpIsoOriginalMain()");
+        if(!chunk)source = MAIN.matcher(source).replaceFirst("void vpIsoOriginalMain()");
         // Header follows #version and extensions, so legacy/native GLSL syntax remains valid.
         int insertion = source.indexOf('\n') + 1;
         while (source.startsWith("#extension", insertion)) insertion = source.indexOf('\n', insertion) + 1;
@@ -170,13 +183,31 @@ public final class NativeGroundShaders {
         return source + "\nvoid main() { vpIsoOriginalMain(); " + broadcast + output + " = vec4(" + contribution + ", " + value + ".a); "
                 + "if(vpIsoGrassMaskOn > 0.5) " + maskOutput + " = vec4("+occlusion+", "+first+", "+second+", "+metadataAlpha+");"+extra+" }\n";
     }
+    private static Matcher chunkFetch(String code,int entry) {
+        // Each PZO stage moves the previous entry before its new main. Follow
+        // only the wrappers the active entry actually calls, from outer to inner.
+        // Unrelated helpers and optional alpha-only LOD fetches must not match.
+        int open=code.indexOf('{',entry),end=bodyEnd(code,open);
+        if(end<0)return null;
+        Matcher call=PASS_CALL.matcher(code),inner=PASS_BODY.matcher(code);
+        while(call.region(open,end).find()) {
+            inner.region(0,open);
+            do { if(!inner.find())return null; } while(!inner.group(1).equals(call.group(1)));
+            open=inner.end()-1;
+            end=bodyEnd(code,open);
+            if(end<0)return null;
+        }
+        Matcher color=COLOR_FETCH.matcher(code).region(open,end);
+        return color.find()?color:null;
+    }
     private static int bodyEnd(String source,int open) {
+        if(open<0)return -1;
         int depth=0;
         for(int i=open;i<source.length();i++) {
             if(source.charAt(i)=='{')depth++;
             else if(source.charAt(i)=='}' && --depth==0)return i+1;
         }
-        throw new IllegalStateException("Unclosed native shader body");
+        return -1;
     }
     private NativeGroundShaders() {}
 }
