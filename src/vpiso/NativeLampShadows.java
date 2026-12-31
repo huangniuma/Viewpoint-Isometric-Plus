@@ -17,6 +17,15 @@ public final class NativeLampShadows {
     private static final int[] UNITS={5,49,110,111,152};
     private static final int[] TARGETS={GL11.GL_TEXTURE_2D,GL30.GL_TEXTURE_2D_ARRAY,GL30.GL_TEXTURE_2D_ARRAY,GL11.GL_TEXTURE_2D,GL12.GL_TEXTURE_3D};
     private static final int[] BINDINGS={GL11.GL_TEXTURE_BINDING_2D,GL30.GL_TEXTURE_BINDING_2D_ARRAY,GL30.GL_TEXTURE_BINDING_2D_ARRAY,GL11.GL_TEXTURE_BINDING_2D,GL12.GL_TEXTURE_BINDING_3D};
+    private static final Class<?>[] ARGS_SCENE={SceneData.class}, ARGS_CONTEXT={FrameContext.class};
+    private static final Class<?>[] ARGS_PROGRAM={GlProgram.class}, ARGS_PROGRAM_SCENE={GlProgram.class,SceneData.class};
+    private static final Class<?>[] ARGS_BOOL={boolean.class};
+    private static Class<?>[] argsPlan;
+    private static Class<?>[] argsPlan() {
+        Class<?>[] args=argsPlan;
+        if(args==null)argsPlan=args=new Class<?>[]{GameAccess.type("viewpoint.render.PlanSnapshot")};
+        return args;
+    }
     private static Object lamps,near,fields;
     private static SceneData scene;
     private static boolean ready;
@@ -43,14 +52,13 @@ public final class NativeLampShadows {
         int[] saved=save();
         try {
             ordinary.pipeline=context.pipeline;context.scene=value;
-            GameAccess.call(NEAR,"update",near,new Class<?>[]{SceneData.class},value);
-            GameAccess.call("viewpoint.render.FloorPlan","update",plan,
-                    new Class<?>[]{GameAccess.type("viewpoint.render.PlanSnapshot")},value.floorPlan);
+            GameAccess.call(NEAR,"update",near,ARGS_SCENE,value);
+            GameAccess.call("viewpoint.render.FloorPlan","update",plan,argsPlan(),value.floorPlan);
             GameAccess.call("viewpoint.render.FloorPlan","bind",plan);
             GlProgram fieldProgram=(GlProgram)GameAccess.field("viewpoint.render.LampFields","program",fields);
             fieldProgram.use();origin(fieldProgram,value);
-            GameAccess.call("viewpoint.render.LampFields","draw",fields,new Class<?>[]{SceneData.class},value);
-            GameAccess.call(LAMPS,"draw",lamps,new Class<?>[]{FrameContext.class},context);
+            GameAccess.call("viewpoint.render.LampFields","draw",fields,ARGS_SCENE,value);
+            GameAccess.call(LAMPS,"draw",lamps,ARGS_CONTEXT,context);
             ready=((Number)GameAccess.field(LAMPS,"count",lamps)).intValue()>0;
             if(ready)scene=value;
             return ready;
@@ -65,11 +73,10 @@ public final class NativeLampShadows {
         if(!ready)return;
         origin(program,scene);
         program.set("uSkyLevel",scene.skyR,scene.skyG,scene.skyB);
-        GameAccess.call("viewpoint.render.SurfacePass","lamps",null,
-                new Class<?>[]{GlProgram.class,SceneData.class},program,scene);
-        GameAccess.call(LAMPS,"uniforms",lamps,new Class<?>[]{GlProgram.class,SceneData.class},program,scene);
-        GameAccess.call(NEAR,"uniforms",near,new Class<?>[]{GlProgram.class},program);
-        GameAccess.call(LAMPS,"bind",lamps,new Class<?>[]{boolean.class},true);
+        GameAccess.call("viewpoint.render.SurfacePass","lamps",null,ARGS_PROGRAM_SCENE,program,scene);
+        GameAccess.call(LAMPS,"uniforms",lamps,ARGS_PROGRAM_SCENE,program,scene);
+        GameAccess.call(NEAR,"uniforms",near,ARGS_PROGRAM,program);
+        GameAccess.call(LAMPS,"bind",lamps,ARGS_BOOL,true);
         GameAccess.call("viewpoint.render.LampFields","bind",fields);
         program.sampler("uLampShadow",49);program.sampler("uLampFields",111);
         for(int unit:UNITS)GL33.glBindSampler(unit,0);

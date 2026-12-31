@@ -133,16 +133,24 @@ public final class NativeSnowOverlay extends NativeTerrainOverlay {
     private final NativeSnowMaterial material=new NativeSnowMaterial();
     private final NativeSurfaces actors=new NativeSurfaces(true);
     private final java.nio.FloatBuffer sourcePixels=org.lwjgl.BufferUtils.createFloatBuffer(NativeGround.WALL_OWNERS*4+NativeGround.SOURCE_OWNERS*12);
+    private final long[] ownerRevisions=new long[193];
+    private final float[] inverseScratch=new float[16];
+    private final int[] unpackValues=new int[UNPACK_KEYS.length];
     private long sourceRevision=-1;
     private int levels,sourceRegistry;
     private NativeReceiver receiver;
 
+    private static final int[] UNPACK_KEYS={GL11.GL_UNPACK_ALIGNMENT,GL11.GL_UNPACK_ROW_LENGTH,GL11.GL_UNPACK_SKIP_ROWS,GL11.GL_UNPACK_SKIP_PIXELS,GL11.GL_UNPACK_SWAP_BYTES,GL11.GL_UNPACK_LSB_FIRST,GL12.GL_UNPACK_IMAGE_HEIGHT,GL12.GL_UNPACK_SKIP_IMAGES};
+    private static final Class<?>[] ARGS_APPLY={GlProgram.class,FrameContext.class}, ARGS_UNITS={GlProgram.class},
+            ARGS_UPLOAD_GRIDS={SceneData.class,long.class}, ARGS_CONTEXT={FrameContext.class};
+    private static Class<?>[] argsPlanSnapshot, argsSnowPrepare;
+    static boolean isPreparing() { return preparing!=null; }
+
     /** Called for the selected pack's snow layer and vehicle wake programs. */
     public static void onUse(GlProgram program) {
         if(preparing!=null) {
-            GameAccess.call("viewpoint.render.FrameUniforms","apply",null,
-                    new Class<?>[]{GlProgram.class,FrameContext.class},program,preparing.context);
-            GameAccess.call("viewpoint.render.FrameUniforms","units",null,new Class<?>[]{GlProgram.class},program);
+            GameAccess.call("viewpoint.render.FrameUniforms","apply",null,ARGS_APPLY,program,preparing.context);
+            GameAccess.call("viewpoint.render.FrameUniforms","units",null,ARGS_UNITS,program);
         }
         if (!program.has("vpIsoNativeSnow")) return;
         program.set("vpIsoNativeSnow",active==null?0f:2f);
@@ -153,27 +161,25 @@ public final class NativeSnowOverlay extends NativeTerrainOverlay {
         program.set("vpIsoSnowLevelsOn",active!=null && active.levels!=0?1f:0f);
         if(active!=null) {
             int unit=GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
-            int[] textures={active.color,active.ground,active.occlusion,active.levels};
-            for(int i=0;i<textures.length;i++) {
-                GL13.glActiveTexture(GL13.GL_TEXTURE0+143+i);
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D,textures[i]);GL33.glBindSampler(143+i,0);
-            }
+            bind2D(143,active.color);bind2D(144,active.ground);bind2D(145,active.occlusion);bind2D(146,active.levels);
+            bind2D(137,active.actors.texture());bind2D(138,active.sourceRegistry);bind2D(139,active.nativeDepth);
+            bind2D(133,active.actors.normals());
             GL13.glActiveTexture(unit);
-            int[] extra={active.actors.texture(),active.sourceRegistry,active.nativeDepth};
-            int[] slots={137,138,139};
-            for(int i=0;i<slots.length;i++) {GL13.glActiveTexture(GL13.GL_TEXTURE0+slots[i]);GL11.glBindTexture(GL11.GL_TEXTURE_2D,extra[i]);GL33.glBindSampler(slots[i],0);}
-            GL13.glActiveTexture(unit);
-            GL13.glActiveTexture(GL13.GL_TEXTURE0+133);GL11.glBindTexture(GL11.GL_TEXTURE_2D,active.actors.normals());GL33.glBindSampler(133,0);GL13.glActiveTexture(unit);
             program.set("vpIsoSnowProjection",active.context.viewProjection);
             program.set("vpIsoSnowInverse",active.context.invViewProjection);
-            float[] inverse=active.receiver.inverse.get(new float[16]);
+            float[] inverse=active.receiver.inverse.get(active.inverseScratch);
             program.set("vpIsoSnowDepthWorld",(float)Math.sqrt(inverse[8]*inverse[8]+inverse[9]*inverse[9]+inverse[10]*inverse[10]*6));
-            GameAccess.call("viewpoint.render.FrameUniforms","apply",null,
-                    new Class<?>[]{GlProgram.class,FrameContext.class},program,active.context);
+            GameAccess.call("viewpoint.render.FrameUniforms","apply",null,ARGS_APPLY,program,active.context);
             program.set("vpIsoSnowScreen",(float)active.viewport[0],(float)active.viewport[1],
                     (float)active.width,(float)active.height);
             program.set("vpIsoSnowRaster",0f,0f);
         }
+    }
+
+    private static void bind2D(int unit, int texture) {
+        GL13.glActiveTexture(GL13.GL_TEXTURE0+unit);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D,texture);
+        GL33.glBindSampler(unit,0);
     }
 
     /** Caller owns native GL attributes, caches, and retirement. */
@@ -188,12 +194,10 @@ public final class NativeSnowOverlay extends NativeTerrainOverlay {
         this.receiver=receiver;
         if (floorTexture==0 || occlusionTexture==0) return;
         if (!ready()) return;
-        Bindings saved=new Bindings(UNITS,11,true);
+        Bindings saved=saveBindings(UNITS,11,true);
         Object previousContext=GameAccess.field("viewpoint.render.FrameUniforms","current",null);
         int unpack=GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
-        int[] unpackKeys={GL11.GL_UNPACK_ALIGNMENT,GL11.GL_UNPACK_ROW_LENGTH,GL11.GL_UNPACK_SKIP_ROWS,GL11.GL_UNPACK_SKIP_PIXELS,GL11.GL_UNPACK_SWAP_BYTES,GL11.GL_UNPACK_LSB_FIRST,GL12.GL_UNPACK_IMAGE_HEIGHT,GL12.GL_UNPACK_SKIP_IMAGES};
-        int[] unpackValues=new int[unpackKeys.length];
-        for(int i=0;i<unpackKeys.length;i++)unpackValues[i]=GL11.glGetInteger(unpackKeys[i]);
+        for(int i=0;i<UNPACK_KEYS.length;i++)unpackValues[i]=GL11.glGetInteger(UNPACK_KEYS[i]);
         Object models=GameAccess.field("viewpoint.render.WorldRenderer","models",null);
         boolean prepared=false;
         IsometricBridge.rendering(frame);
@@ -202,7 +206,7 @@ public final class NativeSnowOverlay extends NativeTerrainOverlay {
         levels=floorLevels;
         try {
             GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER,0);
-            for(int key:unpackKeys)GL11.glPixelStorei(key,key==GL11.GL_UNPACK_ALIGNMENT?4:0);
+            for(int key:UNPACK_KEYS)GL11.glPixelStorei(key,key==GL11.GL_UNPACK_ALIGNMENT?4:0);
             for(int unit:UNITS)GL33.glBindSampler(unit,0);
             GL13.glActiveTexture(GL13.GL_TEXTURE0);
             capture(saved,true,frame,receiver);
@@ -215,29 +219,40 @@ public final class NativeSnowOverlay extends NativeTerrainOverlay {
             prepare(frame,models);
             prepared=true;
             actors.prepare(receiver,nativeDepth,width,height);actors.drawModels(frame.scene,models);
-            if(sourceRegistry==0) {
+            boolean initial=sourceRegistry==0;
+            if(initial) {
                 sourceRegistry=GL11.glGenTextures();GL11.glBindTexture(GL11.GL_TEXTURE_2D,sourceRegistry);
                 GL11.glTexImage2D(GL11.GL_TEXTURE_2D,0,GL30.GL_RGBA32F,NativeGround.WALL_OWNERS,193,0,GL11.GL_RGBA,GL11.GL_FLOAT,0L);
                 GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MIN_FILTER,GL11.GL_NEAREST);GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MAG_FILTER,GL11.GL_NEAREST);
             }
-            if(sourceRevision!=NativeGround.wallRevision()) {
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D,sourceRegistry);sourcePixels.clear();NativeGround.ownerData(sourcePixels);
-                GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D,0,0,0,NativeGround.WALL_OWNERS,193,GL11.GL_RGBA,GL11.GL_FLOAT,sourcePixels);sourceRevision=NativeGround.wallRevision();
+            if(initial || sourceRevision!=NativeGround.wallRevision()) {
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D,sourceRegistry);
+                // Upload only dirty owner rows instead of copying all 193 rows (3.16 MB) every frame.
+                for(int row=0;row<ownerRevisions.length;) {
+                    if(!initial && ownerRevisions[row]==NativeGround.ownerRevision(row)){row++;continue;}
+                    int first=row++;
+                    while(row<ownerRevisions.length && (initial || ownerRevisions[row]!=NativeGround.ownerRevision(row)))row++;
+                    sourcePixels.clear();NativeGround.ownerRows(sourcePixels,first,row-first);
+                    GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D,0,0,first,NativeGround.WALL_OWNERS,row-first,GL11.GL_RGBA,GL11.GL_FLOAT,sourcePixels);
+                    for(int changed=first;changed<row;changed++)ownerRevisions[changed]=NativeGround.ownerRevision(changed);
+                }
+                sourceRevision=NativeGround.wallRevision();
             }
             Object vpTargets=GameAccess.field("viewpoint.render.WorldRenderer","targets",null);
-            GameAccess.call("viewpoint.render.Targets","uploadGrids",vpTargets,
-                    new Class<?>[]{SceneData.class,long.class},frame.scene,frame.number);
-            GameAccess.call("viewpoint.render.FloorPlan","update",GameAccess.field("viewpoint.render.Targets","floorPlan",vpTargets),
-                    new Class<?>[]{GameAccess.type("viewpoint.render.PlanSnapshot")},frame.scene.floorPlan);
-            GameAccess.call("viewpoint.render.FloorPlan","bind",GameAccess.field("viewpoint.render.Targets","floorPlan",vpTargets));
+            GameAccess.call("viewpoint.render.Targets","uploadGrids",vpTargets,ARGS_UPLOAD_GRIDS,frame.scene,frame.number);
+            Object floorPlan=GameAccess.field("viewpoint.render.Targets","floorPlan",vpTargets);
+            if(argsPlanSnapshot==null) argsPlanSnapshot=new Class<?>[]{GameAccess.type("viewpoint.render.PlanSnapshot")};
+            GameAccess.call("viewpoint.render.FloorPlan","update",floorPlan,argsPlanSnapshot,frame.scene.floorPlan);
+            GameAccess.call("viewpoint.render.FloorPlan","bind",floorPlan);
             GL13.glActiveTexture(GL13.GL_TEXTURE0+149);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D,(Integer)GameAccess.field("viewpoint.render.Targets","snowGrid",vpTargets));
             Object snow=GameAccess.field("viewpoint.render.WorldRenderer","snow",null);
-            GameAccess.call(PASS,"prepare",snow,new Class<?>[]{FrameContext.class,GameAccess.type("viewpoint.render.ModelPass")},context,models);
+            if(argsSnowPrepare==null) argsSnowPrepare=new Class<?>[]{FrameContext.class,GameAccess.type("viewpoint.render.ModelPass")};
+            GameAccess.call(PASS,"prepare",snow,argsSnowPrepare,context,models);
             material.begin(width,height);
             bindBase();
             active=this;
-            GameAccess.call(PASS,"layer",snow,new Class<?>[]{FrameContext.class},context);
+            GameAccess.call(PASS,"layer",snow,ARGS_CONTEXT,context);
             active=null;preparing=null;
             material.finish(context,receiver,saved.draw,color,viewport);
         } finally {
@@ -245,7 +260,7 @@ public final class NativeSnowOverlay extends NativeTerrainOverlay {
             active=null;preparing=null;IsometricBridge.rendering(null);WorldRenderer.cullFromPlayer=saved.cull;
             GameAccess.set("viewpoint.render.FrameUniforms","current",null,previousContext);
             GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER,unpack);
-            for(int i=0;i<unpackKeys.length;i++)GL11.glPixelStorei(unpackKeys[i],unpackValues[i]);
+            for(int i=0;i<UNPACK_KEYS.length;i++)GL11.glPixelStorei(UNPACK_KEYS[i],unpackValues[i]);
             saved.restore(viewport);
         }
     }

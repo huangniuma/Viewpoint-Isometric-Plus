@@ -20,7 +20,7 @@ public final class NativeStyle {
      * including edits which leave the linked OpenGL program unchanged. */
     public static Grade capture(ShaderPacks.Active active) {
         if (active == null || active.pack == null || active.pack.id == null
-                || !IsometricShaders.supports(active.pack.id)) return NEUTRAL;
+                || !IsometricShaders.supports(active.pack)) return NEUTRAL;
         float[] values = ShaderPacks.live();
         if (values == null || active != ShaderPacks.active()) return NEUTRAL;
         if (lastPack == active.pack && lastValues == values) return lastGrade;

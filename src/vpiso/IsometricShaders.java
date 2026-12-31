@@ -1,9 +1,11 @@
 package vpiso;
 
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import viewpoint.platform.GlProgram;
+import viewpoint.platform.ShaderPack;
 
 /** Small runtime adaptations of VP's own loaded shaders; contains no VP shader sources. */
 public final class IsometricShaders {
@@ -48,18 +50,86 @@ public final class IsometricShaders {
     private static final Pattern FOG_BODY = Pattern.compile(
         "(vec3\\s+distanceFog\\([^\\r\\n]*\\)\\s*\\{)");
     private static final Pattern MAIN_BODY = Pattern.compile("(void\\s+main\\(\\)\\s*\\{)");
+    private static final Pattern POST_OUTPUT = Pattern.compile("(?m)^([ \\t]*)fragColor\\s*=\\s*vec4\\(([^;]+)\\);");
+    private static final Set<String> CUSTOM_FALLBACK_LOGGED = ConcurrentHashMap.newKeySet();
 
     private IsometricShaders() { }
 
-    /** Verified VP 0.1.7 packs, including True Weathers' Default inheritance. */
+    /** Verified built-in VP Modern packs and known IDs; custom packs are resolved via ShaderPack.base inheritance. */
     private static final Set<String> SUPPORTED = Set.of("library", "default", "vivid", "somber", "trueweathers");
-    public static boolean supports(String pack) { return SUPPORTED.contains(pack); }
+    private static final Class<?>[] FIND_ARGS = { String.class };
 
-    /** Called after Shaders.read(String, Active, boolean[]) selects a resource. */
+    public static boolean supports(String pack) {
+        if (pack == null || "normal".equals(pack)) return false;
+        if (SUPPORTED.contains(pack)) return true;
+        ShaderPack found = findPack(pack);
+        return found != null && supports(found);
+    }
+
+    public static boolean supports(ShaderPack pack) {
+        ShaderPack current = pack;
+        for (int depth = 0; depth < 16 && current != null; depth++) {
+            if (current.id == null || "normal".equals(current.id)) return false;
+            if (SUPPORTED.contains(current.id)) return true;
+            if (current.base == null) return !current.builtIn;
+            current = current.base;
+        }
+        return false;
+    }
+
+    public static boolean inheritsFrom(ShaderPack pack, String ancestorId) {
+        if (pack == null || ancestorId == null) return false;
+        ShaderPack current = pack;
+        for (int depth = 0; depth < 16 && current != null; depth++) {
+            if (ancestorId.equals(current.id)) return true;
+            current = current.base;
+        }
+        return false;
+    }
+
+    public static ShaderPack builtInBase(ShaderPack pack) {
+        ShaderPack current = pack;
+        for (int depth = 0; depth < 16 && current != null; depth++) {
+            if (current.builtIn && current.id != null && !"normal".equals(current.id)) return current;
+            current = current.base;
+        }
+        return findPack("library");
+    }
+
+    static ShaderPack findPack(String id) {
+        if (id == null) return null;
+        try {
+            return (ShaderPack) GameAccess.call("viewpoint.platform.ShaderPacks", "find", null, FIND_ARGS, id);
+        } catch (Throwable unavailable) {
+            return null;
+        }
+    }
+
+    /** Called after Shaders.read(String, ShaderPack, boolean[]) selects a resource. */
     public static String rewrite(String path, String source) {
+        return rewrite(path, source, null);
+    }
+
+    /** Strict on built-in packs; graceful on custom non-built-in shader pack overrides so VP never fails to link. */
+    public static String rewrite(String path, String source, ShaderPack pack) {
         if (path == null || source == null || source.contains("VP_ISOMETRIC_SHADER_HELPERS")) {
             return source;
         }
+        boolean custom = pack != null && !pack.builtIn;
+        if (!custom) return rewriteCore(path, source, false);
+        try {
+            return rewriteCore(path, source, true);
+        } catch (IllegalStateException error) {
+            String key = (pack.id == null ? "custom" : pack.id) + ":" + path;
+            if (CUSTOM_FALLBACK_LOGGED.add(key)) {
+                System.out.println("[VPISO] custom shader pack '" + pack.id + "' modified " + path
+                        + " (" + error.getMessage() + "); keeping pack shader unmodified.");
+            }
+            return source;
+        }
+    }
+
+    private static String rewriteCore(String path, String source, boolean custom) {
         String changed = NativeObjectShaders.rewrite(path, NativeWaterShader.rewrite(path, source));
         if (path.equals("snow_layer.frag") || path.equals("snow_wake.frag")) {
             int end=changed.lastIndexOf('}');
@@ -210,7 +280,7 @@ public final class IsometricShaders {
                     + "flat in vec4 vpIsoWallParent;\n"
                     + NativeViewData.GLSL + NativeWallCutaway.GLSL + NativeTreeCutaway.GLSL);
         } else if (path.equals("post.frag")) {
-            if (changed.contains("color = grade(")) {
+            if (changed.contains("color = grade(") && changed.contains("color += (ign(gl_FragCoord.xy + 17.0) - 0.5) / 255.0;")) {
                 // Keep the selected pack's tone curve, night colours and (Somber) ink.
                 changed = replaceExactlyOnce(changed, "color = grade(",
                     "vec3 vpIsoBase = clamp(max(color, vec3(0.0)) * uExposure, 0.0, 1.0);\n"
@@ -226,7 +296,7 @@ public final class IsometricShaders {
                     + "  }\n"
                     + "  if (depth < 1.0) color *= vpIsoNativeDark(pos);\n"
                     + "  color += (ign(gl_FragCoord.xy + 17.0) - 0.5) / 255.0;", path);
-            } else {
+            } else if (changed.contains("color = shoulder(max(color, vec3(0.0)) * uExposure);")) {
                 changed = replaceExactlyOnce(changed,
                     "color = shoulder(max(color, vec3(0.0)) * uExposure);",
                     "vec3 vpIsoLinear = max(color, vec3(0.0)) * uExposure;\n"
@@ -240,6 +310,10 @@ public final class IsometricShaders {
                     + "    color = vpIsoStyleOn > 0.5 ? mix(base, shoulder(graded), vpIsoStyleStrength) : base;\n"
                     + "  }\n"
                     + "  if (depth < 1.0) color *= vpIsoNativeDark(pos);", path);
+            } else if (custom) {
+                changed = rewriteCustomPost(changed, path);
+            } else {
+                throw new IllegalStateException("Unsupported VP shader layout in " + path);
             }
             // Keep #version the first directive, as with the ordinary helper header.
             changed = addNativeHeader(changed, NativeViewData.GLSL + NativeStyle.GLSL);
@@ -247,24 +321,110 @@ public final class IsometricShaders {
         return changed.equals(source) ? source : header(changed);
     }
 
+    /** Fallback for custom VP shader packs that customize post.frag grading/dithering. */
+    private static String rewriteCustomPost(String source, String path) {
+        int mainAt = source.indexOf("void main()");
+        if (mainAt < 0) throw new IllegalStateException("Unsupported custom post.frag layout in " + path);
+        String body = source.substring(mainAt);
+        Matcher m = POST_OUTPUT.matcher(body);
+        int lastStart = -1, lastEnd = -1;
+        String indent = "  ";
+        while (m.find()) {
+            lastStart = m.start();
+            lastEnd = m.end();
+            indent = m.group(1);
+        }
+        if (lastStart < 0) throw new IllegalStateException("Unsupported custom post.frag output in " + path);
+        boolean hasDark = body.contains("float depth") && body.contains("vec3 pos");
+        String originalLine = body.substring(lastStart, lastEnd);
+        String inject = indent + "{\n"
+                + indent + "  " + originalLine.trim() + "\n"
+                + indent + "  vec3 vpIsoOut = max(fragColor.rgb, vec3(0.0));\n"
+                + indent + "  if (vpIsoModels > 0.5 && vpIsoStyleOn > 0.5) {\n"
+                + indent + "    vec3 graded = vpIsoOut * vpIsoStyleExposure;\n"
+                + indent + "    float luma = dot(graded, vec3(0.2126, 0.7152, 0.0722));\n"
+                + indent + "    graded = max(mix(vec3(luma), graded, vpIsoStyleSaturation), vec3(0.0));\n"
+                + indent + "    graded = pow(graded, vec3(vpIsoStyleContrast));\n"
+                + indent + "    vpIsoOut = mix(vpIsoOut, graded, vpIsoStyleStrength);\n"
+                + indent + "  }\n"
+                + (hasDark ? indent + "  if (depth < 1.0) vpIsoOut *= vpIsoNativeDark(pos);\n" : "")
+                + indent + "  fragColor = vec4(vpIsoOut, fragColor.a);\n"
+                + indent + "}";
+        return source.substring(0, mainAt + lastStart) + inject + source.substring(mainAt + lastEnd);
+    }
+
+    private static final int BIT_OBJECTS = 1 << 0, BIT_NATIVE_VIEW = 1 << 1, BIT_WALL_MASK = 1 << 2,
+            BIT_GRASS = 1 << 3, BIT_SNOW = 1 << 4, BIT_RAIN = 1 << 5, BIT_ENABLED = 1 << 6,
+            BIT_EYE = 1 << 7, BIT_CONTACT = 1 << 8, BIT_MODELS = 1 << 9, BIT_WATER = 1 << 10,
+            BIT_NATIVE_WATER = 1 << 11, BIT_SHADOW_STR = 1 << 12, BIT_SHADOW_DIST = 1 << 13,
+            BIT_SHADOW_SOFT = 1 << 14, BIT_SHADOW_LAYERS = 1 << 15, BIT_STYLE_ON = 1 << 16,
+            BIT_STYLE_STR = 1 << 17, BIT_STYLE_EXP = 1 << 18, BIT_STYLE_SAT = 1 << 19,
+            BIT_STYLE_CON = 1 << 20;
+    private static final int MODEL_BITS = BIT_SHADOW_STR | BIT_SHADOW_DIST | BIT_SHADOW_SOFT | BIT_SHADOW_LAYERS
+            | BIT_STYLE_ON | BIT_STYLE_STR | BIT_STYLE_EXP | BIT_STYLE_SAT | BIT_STYLE_CON;
+    private record ProgramMask(GlProgram program, int mask) {}
+    private static final java.util.WeakHashMap<GlProgram, Integer> PROGRAM_MASKS = new java.util.WeakHashMap<>();
+    private static volatile ProgramMask lastProgramMask;
+
+    private static int uniformMask(GlProgram program) {
+        ProgramMask cached = lastProgramMask;
+        if (cached != null && cached.program == program) return cached.mask;
+        int mask;
+        synchronized (PROGRAM_MASKS) {
+            Integer found = PROGRAM_MASKS.get(program);
+            if (found != null) {
+                mask = found;
+            } else {
+                mask = 0;
+                if (program.has("vpIsoObjectsOn")) mask |= BIT_OBJECTS;
+                if (program.has("vpIsoNativeOn")) mask |= BIT_NATIVE_VIEW;
+                if (program.has("vpIsoWallMask")) mask |= BIT_WALL_MASK;
+                if (program.has("vpIsoNativeGrass")) mask |= BIT_GRASS;
+                if (program.has("vpIsoNativeSnow")) mask |= BIT_SNOW;
+                if (program.has("vpIsoRainOn")) mask |= BIT_RAIN;
+                if (program.has("vpIsoEnabled")) mask |= BIT_ENABLED;
+                if (program.has("vpIsoEye")) mask |= BIT_EYE;
+                if (program.has("vpIsoContactOn")) mask |= BIT_CONTACT;
+                if (program.has("vpIsoModels")) mask |= BIT_MODELS;
+                if (program.has("vpIsoWater")) mask |= BIT_WATER;
+                if (program.has("vpIsoNativeWater")) mask |= BIT_NATIVE_WATER;
+                if (program.has("vpIsoShadowStrength")) mask |= BIT_SHADOW_STR;
+                if (program.has("vpIsoShadowDistance")) mask |= BIT_SHADOW_DIST;
+                if (program.has("vpIsoShadowSoftness")) mask |= BIT_SHADOW_SOFT;
+                if (program.has("vpIsoShadowLayers")) mask |= BIT_SHADOW_LAYERS;
+                if (program.has("vpIsoStyleOn")) mask |= BIT_STYLE_ON;
+                if (program.has("vpIsoStyleStrength")) mask |= BIT_STYLE_STR;
+                if (program.has("vpIsoStyleExposure")) mask |= BIT_STYLE_EXP;
+                if (program.has("vpIsoStyleSaturation")) mask |= BIT_STYLE_SAT;
+                if (program.has("vpIsoStyleContrast")) mask |= BIT_STYLE_CON;
+                PROGRAM_MASKS.put(program, mask);
+            }
+        }
+        lastProgramMask = new ProgramMask(program, mask);
+        return mask;
+    }
+
     /** Called after GlProgram.use; only own uniforms are written here. */
     public static void onUse(GlProgram program) {
-        NativeObjectState.onUse(program);
-        NativeViewData.onUse(program);
-        NativeWallCutaway.onUse(program);
-        NativeGrassOverlay.onUse(program);
-        NativeSnowOverlay.onUse(program);
-        NativeWeather.onUse(program);
+        int mask = uniformMask(program);
+        if (mask == 0 && !NativeSnowOverlay.isPreparing()) return;
+        if ((mask & BIT_OBJECTS) != 0) NativeObjectState.onUse(program);
+        if ((mask & BIT_NATIVE_VIEW) != 0) NativeViewData.onUse(program);
+        if ((mask & BIT_WALL_MASK) != 0) NativeWallCutaway.onUse(program);
+        if ((mask & BIT_GRASS) != 0) NativeGrassOverlay.onUse(program);
+        if ((mask & BIT_SNOW) != 0 || NativeSnowOverlay.isPreparing()) NativeSnowOverlay.onUse(program);
+        if ((mask & BIT_RAIN) != 0) NativeWeather.onUse(program);
+        if ((mask & ~(BIT_OBJECTS | BIT_NATIVE_VIEW | BIT_WALL_MASK | BIT_GRASS | BIT_SNOW | BIT_RAIN)) == 0) return;
         boolean enabled = IsometricBridge.rendering();
-        if (program.has("vpIsoEnabled")) {
+        if ((mask & BIT_ENABLED) != 0) {
             program.set("vpIsoEnabled", enabled ? 1.0f : 0.0f);
         }
-        if (enabled && program.has("vpIsoEye")) {
+        if (enabled && (mask & BIT_EYE) != 0) {
             // All scene geometry is relative to Frame.camX/Y/Z, not the remote render eye.
             program.set("vpIsoEye", 0.0f, 1.5f, 0.0f);
         }
         boolean models = IsometricBridge.modelRendering();
-        if (program.has("vpIsoContactOn")) {
+        if ((mask & BIT_CONTACT) != 0) {
             var context = (viewpoint.render.FrameContext) GameAccess.field("viewpoint.render.WorldRenderer", "frame", null);
             boolean contact = models && context.scene == IsometricBridge.renderFrame().scene;
             program.set("vpIsoContactOn", contact ? 1f : 0f);
@@ -273,26 +433,22 @@ public final class IsometricShaders {
                 program.set("vpIsoContactClips", IsometricBridge.NEAR, IsometricBridge.FAR);
             }
         }
-        if (program.has("vpIsoModels")) program.set("vpIsoModels", models ? 1f : 0f);
-        set(program, "vpIsoWater", IsometricBridge.waterRendering() ? 1f : 0f);
-        set(program, "vpIsoNativeWater", IsometricBridge.usesNativeWater() ? 1f : 0f);
-        if (models) {
+        if ((mask & BIT_MODELS) != 0) program.set("vpIsoModels", models ? 1f : 0f);
+        if ((mask & BIT_WATER) != 0) program.set("vpIsoWater", IsometricBridge.waterRendering() ? 1f : 0f);
+        if ((mask & BIT_NATIVE_WATER) != 0) program.set("vpIsoNativeWater", IsometricBridge.usesNativeWater() ? 1f : 0f);
+        if (models && (mask & MODEL_BITS) != 0) {
             IsometricEffects effects = IsometricBridge.renderEffects();
-            set(program, "vpIsoShadowStrength", effects.needsShadows() ? effects.shadowStrength() : 0f);
-            set(program, "vpIsoShadowDistance", effects.distance());
-            set(program, "vpIsoShadowSoftness", effects.softness());
-            if (program.has("vpIsoShadowLayers")) program.setInt("vpIsoShadowLayers",
+            if ((mask & BIT_SHADOW_STR) != 0) program.set("vpIsoShadowStrength", effects.needsShadows() ? effects.shadowStrength() : 0f);
+            if ((mask & BIT_SHADOW_DIST) != 0) program.set("vpIsoShadowDistance", effects.distance());
+            if ((mask & BIT_SHADOW_SOFT) != 0) program.set("vpIsoShadowSoftness", effects.softness());
+            if ((mask & BIT_SHADOW_LAYERS) != 0) program.setInt("vpIsoShadowLayers",
                     effects.distance() <= 22f ? 1 : effects.distance() <= 64f ? 2 : 3);
-            set(program, "vpIsoStyleOn", effects.needsStyle() ? 1f : 0f);
-            set(program, "vpIsoStyleStrength", effects.styleStrength());
-            set(program, "vpIsoStyleExposure", effects.exposure());
-            set(program, "vpIsoStyleSaturation", effects.saturation());
-            set(program, "vpIsoStyleContrast", effects.contrast());
+            if ((mask & BIT_STYLE_ON) != 0) program.set("vpIsoStyleOn", effects.needsStyle() ? 1f : 0f);
+            if ((mask & BIT_STYLE_STR) != 0) program.set("vpIsoStyleStrength", effects.styleStrength());
+            if ((mask & BIT_STYLE_EXP) != 0) program.set("vpIsoStyleExposure", effects.exposure());
+            if ((mask & BIT_STYLE_SAT) != 0) program.set("vpIsoStyleSaturation", effects.saturation());
+            if ((mask & BIT_STYLE_CON) != 0) program.set("vpIsoStyleContrast", effects.contrast());
         }
-    }
-
-    private static void set(GlProgram program, String uniform, float value) {
-        if (program.has(uniform)) program.set(uniform, value);
     }
 
     private static String addNativeHeader(String source, String helpers) {

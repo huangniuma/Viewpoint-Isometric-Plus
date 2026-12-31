@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.regex.Pattern;
 import viewpoint.platform.GlProgram;
+import viewpoint.platform.ShaderPack;
 import viewpoint.platform.ShaderPacks;
 
 /** Reuses the installed VP pack's water, without replacing Library's world lighting. */
@@ -41,20 +42,24 @@ public final class NativeWaterShader {
         return source.toString();
     }
 
-    /** Somber has a separate water material and wave filter, inherited by no other pack. */
+    /** Somber has a separate water material and wave filter, inherited by no other built-in pack. */
     public static String overlaySomber(ShaderPacks.Active active) {
+        return overlaySomber(active.pack);
+    }
+
+    public static String overlaySomber(ShaderPack pack) {
         Set<String> seen = new HashSet<>();
         StringBuilder source = new StringBuilder();
-        source.append(expandActive("lib/camera.glsl", seen, active));
+        source.append(expandPack("lib/camera.glsl", seen, pack));
         source.append(expandOverlay("lib/sky.glsl", seen));
         // The native overlay has no atmospheric SkyLight UBO. Normalize its standalone
         // sky reflection by the same native daylight used by its diffuse water light.
         source.append("float skyLevelGround() { return max(dot(uSkyLevel, vec3(0.2126,0.7152,0.0722)),0.025); }\n");
         for (String path : new String[] { "lib/water_waves.glsl", "lib/water_under.glsl",
                 "lib/specular.glsl", "lib/occlusion.glsl", "lib/scotopic.glsl" }) {
-            source.append(expandActive(path, seen, active));
+            source.append(expandPack(path, seen, pack));
         }
-        String shade = readActive("lib/shade.glsl", active);
+        String shade = readPack("lib/shade.glsl", pack);
         source.append(shade.substring(shade.indexOf("vec3 skyPartOf("), shade.indexOf("const float THROUGH_BEND")));
         String result = source.toString();
         return once(result, function(result, "waterShore"),
@@ -63,29 +68,46 @@ public final class NativeWaterShader {
 
     /** Library water is its original floor sprite through shade(), not Default optics. */
     public static String overlayMaterial() {
-        String shade=readActive("lib/shade.glsl", ShaderPacks.active());
+        return overlayMaterial(ShaderPacks.active().pack);
+    }
+
+    public static String overlayMaterial(ShaderPack pack) {
+        String shade=readPack("lib/shade.glsl", pack);
         String constants=shade.substring(0,shade.indexOf("vec3 lamps("))
                 .replaceAll("(?m)^uniform [^;]+;", "").replaceAll("(?m)^#include[^\n]*", "");
-        return expandActive("lib/sample_sprite.glsl", new HashSet<>(), ShaderPacks.active())+constants
+        return expandPack("lib/sample_sprite.glsl", new HashSet<>(), pack)+constants
                 +(shade.contains("float faceShade(")?function(shade,"faceShade")+function(shade,"hueOf"):"")
                 +function(shade, "shade");
     }
 
     public static String overlayPost(ShaderPacks.Active active) {
-        String post = readActive("post.frag", active);
+        return overlayPost(active.pack);
+    }
+
+    public static String overlayPost(ShaderPack pack) {
+        String post = readPack("post.frag", pack);
         if (!post.contains("vec3 grade("))
-            return resource(BASE + "lib/common.glsl")
-                    + "\nvec3 nativeGrade(vec3 color) { return shoulder(max(color,vec3(0.0))*uExposure); }\n";
+            return overlayPostSimple();
         Set<String> seen = new HashSet<>();
         if (post.contains("vec3 grade(vec3 color, bool sky, float dark, float middle)")) {
-            return expandActive("lib/purkinje.glsl", seen, active) + expandActive("lib/tone.glsl", seen, active)
-                    + expandActive("lib/dark_vision.glsl", seen, active) + expandActive("lib/oklab.glsl", seen, active)
-                    + post.substring(post.indexOf("const vec3 WARM"), post.indexOf("vec4 upsample("))
-                    + post.substring(post.indexOf("const float SPOT_FROM"), post.indexOf("void main()"))
+            int warmAt = post.indexOf("const vec3 WARM"), upAt = post.indexOf("vec4 upsample(");
+            int spotAt = post.indexOf("const float SPOT_FROM"), mainAt = post.indexOf("void main()");
+            if (warmAt < 0 || upAt <= warmAt || spotAt < 0 || mainAt <= spotAt) {
+                throw new IllegalStateException("Unsupported Somber post.frag layout");
+            }
+            return expandPack("lib/purkinje.glsl", seen, pack) + expandPack("lib/tone.glsl", seen, pack)
+                    + expandPack("lib/dark_vision.glsl", seen, pack) + expandPack("lib/oklab.glsl", seen, pack)
+                    + post.substring(warmAt, upAt)
+                    + post.substring(spotAt, mainAt)
                     + "\nvec3 nativeGrade(vec3 color) { return grade(color, false, darkShare(color, uExposure * OPTION_EXPOSURE), 0.18); }\n";
         }
-        return expandActive("lib/purkinje.glsl", seen, active) + expandActive("lib/tone.glsl", seen, active)
+        return expandPack("lib/purkinje.glsl", seen, pack) + expandPack("lib/tone.glsl", seen, pack)
                 + function(post, "grade") + "\nvec3 nativeGrade(vec3 color) { return grade(color); }\n";
+    }
+
+    public static String overlayPostSimple() {
+        return resource(BASE + "lib/common.glsl")
+                + "\nvec3 nativeGrade(vec3 color) { return shoulder(max(color,vec3(0.0))*uExposure); }\n";
     }
 
     /** Use VP's live-option declaration and literal handling for compile-time expressions. */
@@ -104,18 +126,22 @@ public final class NativeWaterShader {
         }
     }
 
-    private static String readActive(String path, ShaderPacks.Active active) {
+    private static String readPack(String path, ShaderPack pack) {
         return (String) GameAccess.call("viewpoint.platform.Shaders", "read", null,
-                new Class<?>[] { String.class, viewpoint.platform.ShaderPack.class, boolean[].class },path,active.pack,new boolean[1]);
+                new Class<?>[] { String.class, ShaderPack.class, boolean[].class }, path, pack, new boolean[1]);
     }
 
     static String expandActive(String path, Set<String> seen, ShaderPacks.Active active) {
+        return expandPack(path, seen, active.pack);
+    }
+
+    static String expandPack(String path, Set<String> seen, ShaderPack pack) {
         if (!seen.add(path)) return "";
-        String source = readActive(path, active);
+        String source = readPack(path, pack);
         StringBuilder result = new StringBuilder();
         for (String line : source.split("\n", -1)) {
             var include = INCLUDE.matcher(line);
-            if (include.matches()) result.append(expandActive(include.group(1), seen, active));
+            if (include.matches()) result.append(expandPack(include.group(1), seen, pack));
             else result.append(line).append('\n');
         }
         return result.toString();

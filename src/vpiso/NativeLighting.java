@@ -27,11 +27,36 @@ public final class NativeLighting {
             GL12.GL_PACK_IMAGE_HEIGHT,GL12.GL_PACK_SKIP_IMAGES,GL11.GL_UNPACK_ALIGNMENT,
             GL11.GL_UNPACK_ROW_LENGTH,GL11.GL_UNPACK_SKIP_ROWS,GL11.GL_UNPACK_SKIP_PIXELS,
             GL11.GL_UNPACK_SWAP_BYTES,GL11.GL_UNPACK_LSB_FIRST,GL12.GL_UNPACK_IMAGE_HEIGHT,GL12.GL_UNPACK_SKIP_IMAGES};
+    private static final Class<?>[] ARGS_SCENE={SceneData.class}, ARGS_CONTEXT={FrameContext.class};
+    private static final Class<?>[] ARGS_PROGRAM={GlProgram.class}, ARGS_PROGRAM_CONTEXT={GlProgram.class,FrameContext.class};
+    private static final Class<?>[] ARGS_BOOL={boolean.class}, ARGS_LONG={long.class};
+    private static final String[] AIR_FIELDS={"program","directionsProgram","ringsProgram","lightProgram"};
+    private static final String[] SHADOW_MAP_UNIFORMS={"uShadowMaps[0]","uShadowMaps[1]","uShadowMaps[2]","uShadowMaps[3]","uShadowMaps[4]"};
+    private static Class<?>[] argsPlan;
+    private static Class<?>[] argsPlan() {
+        Class<?>[] args=argsPlan;
+        if(args==null)argsPlan=args=new Class<?>[]{GameAccess.type("viewpoint.render.PlanSnapshot")};
+        return args;
+    }
     private static long sequence;
 
     public static String fragment(String base) {
         ShaderPacks.Active active=GlProgram.pack();
-        Expansion expansion=new Expansion(active.pack);
+        try {
+            return fragment(base, active.pack);
+        } catch (IllegalStateException error) {
+            if (active.pack == null || active.pack.builtIn) throw error;
+            ShaderPack fallback = IsometricShaders.builtInBase(active.pack);
+            if (fallback == null || fallback == active.pack) throw error;
+            System.out.println("[VPISO] custom shader pack '" + active.pack.id
+                    + "' native lighting fell back to '" + fallback.id + "' (" + error.getMessage() + ").");
+            return fragment(base, fallback);
+        }
+    }
+
+    public static String fragment(String base, ShaderPack sourcePack) {
+        ShaderPacks.Active active=GlProgram.pack();
+        Expansion expansion=new Expansion(sourcePack);
         String shade=expansion.read("lib/shade.glsl");
         var signature=SHADE_SHARED.matcher(shade);
         int arguments=signature.find()?signature.group(1).split(",").length:0;
@@ -141,14 +166,30 @@ public final class NativeLighting {
               if(outdoors<0.0) { if(!found)return vec3(1.0);outdoors=grid.a; }
               // Foreground uses its validated owner, not the sky-share alpha from nearLight.
               outdoors=outdoors>0.5?1.0:0.0;
-              bool lampsOn=found && lampAmount>0.0;
-              float referenceLit=0.0,desiredLit=0.0;
+              bool lampsOn=found && lampAmount>0.0 && uLightCount>0;
+              float referenceLit=0.0,actualLit=0.0;
               if(vpIsoReceivesSun(pos,n,outdoors,ownerBase) && uSunStrength>0.0 && dot(n,uSunDir)>0.0) {
                 referenceLit=smoothstep(0.0,0.3,dot(n,uSunDir))*cloudShadow(solarPos);
-                desiredLit=sunAmount>0.0?mix(referenceLit,sunlit(solarPos,n,vpIsoLightingEye,false),sunAmount):referenceLit;
+                actualLit=sunAmount>0.0 && referenceLit>0.0?sunlit(solarPos,n,vpIsoLightingEye,false):referenceLit;
               }
+              if(!lampsOn && (spotAmount==0.0 || uSpotCount==0) && referenceLit==actualLit)return vec3(1.0);
               vec3 reference=vpIsoIllumination(pos,n,grid.rgb,outdoors,skyShare,referenceLit,lampsOn,0.0);
-              vec3 desired=vpIsoIllumination(pos,n,grid.rgb,outdoors,skyShare,desiredLit,lampsOn,lampAmount);
+              // Blend VP's shaded illumination linearly by sunAmount rather than mixing
+              // lit before shade(): non-linear packs (Vivid sqrt, Somber toon steps)
+              // otherwise darken walls/objects far more than vpIsoRelightFloor at <1.0.
+              vec3 desired;
+              if(!lampsOn) {
+                vec3 sunShadowed=referenceLit==actualLit?reference:vpIsoIllumination(pos,n,grid.rgb,outdoors,skyShare,actualLit,false,0.0);
+                desired=mix(reference,sunShadowed,sunAmount);
+              } else if(referenceLit==actualLit || sunAmount<=0.0) {
+                desired=vpIsoIllumination(pos,n,grid.rgb,outdoors,skyShare,referenceLit,true,lampAmount);
+              } else if(sunAmount>=1.0) {
+                desired=vpIsoIllumination(pos,n,grid.rgb,outdoors,skyShare,actualLit,true,lampAmount);
+              } else {
+                vec3 lampOnly=vpIsoIllumination(pos,n,grid.rgb,outdoors,skyShare,referenceLit,true,lampAmount);
+                vec3 bothShadowed=vpIsoIllumination(pos,n,grid.rgb,outdoors,skyShare,actualLit,true,lampAmount);
+                desired=mix(lampOnly,bothShadowed,sunAmount);
+              }
               // Compare each beam against its own unoccluded illumination. Other
               // lamps and ambient light remain in the denominator when a beam is blocked.
               spotOpen=skyShare;
@@ -188,7 +229,7 @@ public final class NativeLighting {
               }
               float amount=max(max(sunAmount,lampAmount),spotAmount);
               if(amount<=0.0)return original;
-              float lit=receivesSun?sunlit(pos,vec3(0,1,0),vpIsoLightingEye,false):0.0;
+              float lit=receivesSun && uSunStrength>0.0 && uSunDir.y>0.0?sunlit(pos,vec3(0,1,0),vpIsoLightingEye,false):0.0;
               vec3 desired=vpIsoIllumination(pos,vec3(0,1,0),grid.rgb,outdoors,skyShare,
                                             lit,lampAmount>0.0,1.0);
               spotOpen=skyShare;
@@ -326,7 +367,7 @@ public final class NativeLighting {
             context.scene=scene;context.pipeline=GlProgram.pack().pipeline;
             context.sun=scene.sunStrength>.02f;
             GameAccess.set(CONTEXT,"index",context,++sequence);
-            GameAccess.call(CONTEXT,"carry",context,new Class<?>[]{long.class},System.nanoTime());
+            GameAccess.call(CONTEXT,"carry",context,ARGS_LONG,System.nanoTime());
             float[] inverse=receiver.inverse.get(scratch.inverse);
             java.util.Arrays.fill(facingEye,0f);
             float x=inverse[8],y=-inverse[10]*2.4494896f,z=inverse[9];
@@ -359,9 +400,8 @@ public final class NativeLighting {
                 air=GameAccess.field(TARGETS,"air",targets);
                 cloudNoise=GameAccess.field(TARGETS,"cloudNoise",targets);
                 // No lamp count prerequisite: the grid is also the sun receiver's engine light.
-                GameAccess.call("viewpoint.render.NearLight","update",near,new Class<?>[]{SceneData.class},scene);
-                GameAccess.call("viewpoint.render.FloorPlan","update",plan,
-                        new Class<?>[]{GameAccess.type("viewpoint.render.PlanSnapshot")},scene.floorPlan);
+                GameAccess.call("viewpoint.render.NearLight","update",near,ARGS_SCENE,scene);
+                GameAccess.call("viewpoint.render.FloorPlan","update",plan,argsPlan(),scene.floorPlan);
                 GameAccess.staticCall("viewpoint.render.LiveOptions","frame");
                 if(context.pipeline.clouds) {
                     if(!uploaded(cloudNoise,"viewpoint.render.CloudNoise","read","failed"))return;
@@ -370,15 +410,15 @@ public final class NativeLighting {
                 if(context.pipeline.atmosphere) {
                     if(!uploaded(air,"viewpoint.render.AirLuts","made","failed"))return;
                     call("viewpoint.render.AirLuts","bind",air);
-                    for(String field:new String[]{"program","directionsProgram","ringsProgram","lightProgram"})
+                    for(String field:AIR_FIELDS)
                         helper(air,"viewpoint.render.AirLuts",field);
-                    GameAccess.call("viewpoint.render.AirLuts","draw",air,new Class<?>[]{FrameContext.class},context);
+                    GameAccess.call("viewpoint.render.AirLuts","draw",air,ARGS_CONTEXT,context);
                 }
                 if(context.pipeline.clouds) {
                     helper(weather,"viewpoint.render.WeatherMap","program");
                     Object shadow=GameAccess.field("viewpoint.render.WeatherMap","shadow",weather);
                     helper(shadow,"viewpoint.render.CloudShadowMap","program");
-                    GameAccess.call("viewpoint.render.WeatherMap","draw",weather,new Class<?>[]{FrameContext.class},context);
+                    GameAccess.call("viewpoint.render.WeatherMap","draw",weather,ARGS_CONTEXT,context);
                 }
                 ready=true;
             } finally {
@@ -400,7 +440,7 @@ public final class NativeLighting {
             program.use();apply(program);
         }
         private void apply(GlProgram program) {
-            GameAccess.call(FRAME,"apply",null,new Class<?>[]{GlProgram.class,FrameContext.class},program,context);
+            GameAccess.call(FRAME,"apply",null,ARGS_PROGRAM_CONTEXT,program,context);
             if(program.has("uEye"))program.set("uEye",context.eyeX,context.eyeY,context.eyeZ);
             if(program.has("uEyeSky"))program.set("uEyeSky",scene.eyeSky);
             if(program.has("uFogColor"))program.set("uFogColor",scene.fogR,scene.fogG,scene.fogB);
@@ -413,10 +453,10 @@ public final class NativeLighting {
             if(program.has("vpIsoNativeShadowSoftness"))program.set("vpIsoNativeShadowSoftness",1f);
             // Sampler types must have distinct units even while LUTs/scene are
             // unavailable and the shader takes only its native/style branch.
-            GameAccess.call(FRAME,"units",null,new Class<?>[]{GlProgram.class},program);
-            GameAccess.call("viewpoint.render.ShadowPass","samplers",null,new Class<?>[]{GlProgram.class},program);
-            GameAccess.call("viewpoint.render.LampShadows","sampler",null,new Class<?>[]{GlProgram.class},program);
-            GameAccess.call("viewpoint.render.Spots","sampler",null,new Class<?>[]{GlProgram.class},program);
+            GameAccess.call(FRAME,"units",null,ARGS_PROGRAM,program);
+            GameAccess.call("viewpoint.render.ShadowPass","samplers",null,ARGS_PROGRAM,program);
+            GameAccess.call("viewpoint.render.LampShadows","sampler",null,ARGS_PROGRAM,program);
+            GameAccess.call("viewpoint.render.Spots","sampler",null,ARGS_PROGRAM,program);
             program.setInt("uSpotCount",0);program.setInt("vpIsoSpotsOn",0);
             if(program.has("uNearLight"))program.sampler("uNearLight",152);
             if(program.has("uLight"))program.sampler("uLight",5);
@@ -425,18 +465,18 @@ public final class NativeLighting {
             if(!ready())return;
             apply(program);
             GameAccess.call("viewpoint.render.ShadowPass","sunUniforms",shadows,
-                    new Class<?>[]{GlProgram.class,FrameContext.class},program,context);
-            for(int layer=Math.max(0,Math.min(count,3));layer<5;layer++)program.set("uShadowMaps["+layer+"]",0f,1f,1f,0f);
-            if(map==0)for(int layer=0;layer<3;layer++)program.set("uShadowMaps["+layer+"]",0f,1f,1f,0f);
+                    ARGS_PROGRAM_CONTEXT,program,context);
+            for(int layer=Math.max(0,Math.min(count,3));layer<5;layer++)program.set(SHADOW_MAP_UNIFORMS[layer],0f,1f,1f,0f);
+            if(map==0)for(int layer=0;layer<3;layer++)program.set(SHADOW_MAP_UNIFORMS[layer],0f,1f,1f,0f);
             if(program.has("uShadowPhase"))program.set("uShadowPhase",0f);
             if(program.has("vpIsoLightingEye"))program.set("vpIsoLightingEye",facingEye[0],facingEye[1],facingEye[2]);
             if(program.has("uTorchCount"))program.setInt("uTorchCount",0);
             NativeSpotShadows.uniforms(program);
             if(context.pipeline.atmosphere)call("viewpoint.render.AirLuts","bind",air);
             if(context.pipeline.clouds)call("viewpoint.render.CloudNoise","bind",cloudNoise);
-            GameAccess.call("viewpoint.render.WeatherMap","bind",weather,new Class<?>[]{boolean.class},true);
+            GameAccess.call("viewpoint.render.WeatherMap","bind",weather,ARGS_BOOL,true);
             GameAccess.call("viewpoint.render.FloorPlan","bind",plan);
-            GameAccess.call("viewpoint.render.NearLight","uniforms",near,new Class<?>[]{GlProgram.class},program);
+            GameAccess.call("viewpoint.render.NearLight","uniforms",near,ARGS_PROGRAM,program);
             GL13.glActiveTexture(GL13.GL_TEXTURE0+6);GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY,map);
             GL13.glActiveTexture(GL13.GL_TEXTURE0+30);GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY,0);
             for(int unit:UNITS)GL33.glBindSampler(unit,0);

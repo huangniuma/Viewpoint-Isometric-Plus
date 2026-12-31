@@ -103,7 +103,7 @@ public final class IsometricControls {
                 contrast = number("contrast", "Contrast", COLOR, .5f, 2f, .05f, 1f);
             }
             prepareButton = SettingsWindow.button(place, IsometricText.localize("Enable compatible graphics"),
-                    IsometricText.localize("Keeps Default, Vivid, Somber, Library or True Weathers and the selected upscaler; otherwise selects Library. Disables SSR. Keeps both frame generation settings. Applies to Viewpoint graphics too."));
+                    IsometricText.localize("Switches to Modern mode and selects Library only if the current pack is unsupported (such as Vanilla). Keeps supported Viewpoint packs, Minecraft/Iris packs, SSR, upscaling and frame generation settings."));
             prepareButton.beside("vpiso.enabled");
             if (Main.models()) {
                 resetDirectionButton = SettingsWindow.button(CAMERA, IsometricText.localize("Restore original direction"),
@@ -129,11 +129,12 @@ public final class IsometricControls {
         }
         if (prepareButton.take()) {
             try {
-                String selected = ((ShaderPack) GameAccess.call("viewpoint.platform.Graphics", "inUse", null)).id;
-                if (!IsometricShaders.supports(selected)) selected = "library";
+                ShaderPack inUse = (ShaderPack) GameAccess.call("viewpoint.platform.Graphics", "inUse", null);
+                Object irisInUse = GameAccess.call("viewpoint.platform.Graphics", "irisInUse", null);
                 put("graphics.mode", "Modern");
-                put("graphics.pack", selected);
-                put("pack." + selected + ".reflections", "off");
+                if (irisInUse == null && !IsometricShaders.supports(inUse)) {
+                    put("graphics.pack", "library");
+                }
                 enabledSetting.set(true);
                 IsometricBridge.setEnabled(true);
                 SettingsWindow.edited();
@@ -177,7 +178,7 @@ public final class IsometricControls {
             if (!Main.models()) ImGui.textWrapped(IsometricText.localize("For 3D models, enable Viewpoint Isometric 3D in the mod list and restart the game."));
             else if (!Main.lighting()) ImGui.textWrapped(IsometricText.localize("3D only. To add shadows, color and environmental effects, enable Viewpoint Isometric Plus and restart the game."));
             else ImGui.textWrapped(IsometricText.localize("3D models off keeps the original world. Grass, accumulated snow and tracks, water effects, shadows and color style have independent switches. Changes are saved automatically."));
-            ImGui.textWrapped(IsometricText.localize("Shadows and 3D models support Default, Vivid, Somber, Library and True Weathers. FSR 3, XeSS and DLSS use Viewpoint's resolution settings and hardware requirements. Frame generation has its own switch here. SSR must be off. Original world appearance stays at native resolution."));
+            ImGui.textWrapped(IsometricText.localize("Shadows and 3D models support Viewpoint Modern shader packs (built-in and custom packs), SSR, FSR 3, XeSS and DLSS, and coexist with Minecraft/Iris shader packs (used in 1st/3rd person). Frame generation has its own switch here. Original world appearance stays at native resolution."));
         } finally {
             if (pushed) ImGui.popFont();
         }

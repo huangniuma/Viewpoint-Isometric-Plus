@@ -1,5 +1,5 @@
 {
-  "version": "0.3.4",
+  "version": "0.3.5",
   "workshopId": "3842962628",
   "modId": "VPIsometricLighting",
   "modIds": [
@@ -9,7 +9,7 @@
   "files": [
     {
       "path": "Contents/mods/VPIsometric3D/42/media/java/client/VPIsometric3D.jar",
-      "sha256": "862d5bde045f5130210fa8bee2217f8541076369f3150afea348ec7dcc01bcdc"
+      "sha256": "e663497da88b7535b509ae929edfc38cd484048736b194a5e932071147ae102d"
     },
     {
       "path": "Contents/mods/VPIsometric3D/42/media/lua/client/VPISO_BuildEvent.lua",
@@ -25,7 +25,7 @@
     },
     {
       "path": "Contents/mods/VPIsometric3D/42/mod.info",
-      "sha256": "23af5fbb4f4c8959f7a6f352b86430f133817decdfa3b9fd82d6e683f805f931"
+      "sha256": "c8ead67c8333e32d787f934a7f1ec31212e720103d6e61c8523a62184f7c54f9"
     },
     {
       "path": "Contents/mods/VPIsometric3D/42/poster.png",
@@ -33,7 +33,7 @@
     },
     {
       "path": "Contents/mods/VPIsometricLighting/42/media/java/client/VPIsometricLighting.jar",
-      "sha256": "4f9bd0c2de7023c0032d942889572575ef2298d3f3aeb1e0a7eadec51e8c3086"
+      "sha256": "9fc88554cf455f2f0e24385a874e15b2ce1788ca1faa79db3f5427929d03a45e"
     },
     {
       "path": "Contents/mods/VPIsometricLighting/42/media/lua/client/VPISO_BuildEvent.lua",
@@ -49,7 +49,7 @@
     },
     {
       "path": "Contents/mods/VPIsometricLighting/42/mod.info",
-      "sha256": "cd3259e011fba1801e278410500abcf080870c9bbf5341c899276703a8672463"
+      "sha256": "1c82b65deee216f714f570c258ba328a45f895882f79132a74c935bf0310db17"
     },
     {
       "path": "Contents/mods/VPIsometricLighting/42/poster.png",
@@ -101,11 +101,11 @@
     },
     {
       "path": "src/vpiso/GameAccess.java",
-      "sha256": "8d5ecec76380f40bd7c988ae14c918dc7731309048cb1524e8e051f5a7390060"
+      "sha256": "1349b5f503553e539c89b7ca43c40a521f5cc4f8a5081cf097d985144acce6ed"
     },
     {
       "path": "src/vpiso/IsoCameraMath.java",
-      "sha256": "ffde8e6a2da8aec59e5f772510ae20142e66c8aae65ea740c6d98b8d5ad39007"
+      "sha256": "8f36061b4923aed85cd4fcdca262194c07b17c9530a8fad638a47ef220316249"
     },
     {
       "path": "src/vpiso/IsoDrawer.java",
@@ -113,11 +113,11 @@
     },
     {
       "path": "src/vpiso/IsometricBridge.java",
-      "sha256": "05440a80643ad3c4ac1e2d664467abe9c86c5880653c4e22730ed83366f941a0"
+      "sha256": "78fa518d7d84321ee27c4dc8ab6a2794c5acbe42199e85d2e790e00e42a2382c"
     },
     {
       "path": "src/vpiso/IsometricControls.java",
-      "sha256": "3ac6469c9f07e2e5093793d66e3a6379b81106c584388897d2eb0210b8c83763"
+      "sha256": "a34a91138cab07cda0279fbfea560e86baa39c4f1917d194ee1262f955bf8db4"
     },
     {
       "path": "src/vpiso/IsometricEffects.java",
@@ -129,27 +129,27 @@
     },
     {
       "path": "src/vpiso/IsometricSettingsPage.java",
-      "sha256": "0f435e6c82fc8c9caafe6bcf513640fd017af1b5413a7515b80444f5aa5d39fa"
+      "sha256": "fe5bbb47a2127f2eca0c3fb48556797ae4129d46c461688be7a9acd07d25d69d"
     },
     {
       "path": "src/vpiso/IsometricShaders.java",
-      "sha256": "b48534e1dfc853ea490dd10aa9b3dc9d0d0150b7cd52d131121b86eea47c9e88"
+      "sha256": "15e877a777ce1181731d41365c31055d761a15f67c90c857744ae9772ea3489b"
     },
     {
       "path": "src/vpiso/IsometricText.java",
-      "sha256": "f8631f00e17025468b15eacce334023afa7afb99a736a6c7d14b8282b9ea4a4f"
+      "sha256": "ee375e11d68d3e2a28d5cc40316bc2d6940798422f31ba418a1b8a1720f2b125"
     },
     {
       "path": "src/vpiso/IsometricVisibility.java",
-      "sha256": "583d7aa1f3a1c2068978437d19d69829c7d3b8e80e8e4999ded79a7581d9f200"
+      "sha256": "f009eec76d4c5b016a4191766732c4e0a9c39a7dfd4963bbea91b8c5335d0c0f"
     },
     {
       "path": "src/vpiso/LightweightShadows.java",
-      "sha256": "6917f38192df715d4ed7971049607858ab8ec832b62558c9851dd3dd2428c9ac"
+      "sha256": "95c0d074cda9fa33330f813197838f7ae28a7802d728141a3a2df109d0de47ac"
     },
     {
       "path": "src/vpiso/Main.java",
-      "sha256": "10563746adc13a94b2ff0739349d113a043f433e65f225dd518a236521b08e6d"
+      "sha256": "e6a19ea02bfbb101f0126f965d7583875a8fecc7d9c234fa7b5ba00b62c0bdad"
     },
     {
       "path": "src/vpiso/ModelSolarGeometry.java",
@@ -173,11 +173,11 @@
     },
     {
       "path": "src/vpiso/NativeGrassOverlay.java",
-      "sha256": "d4e97100f4857c37bc7c79b150becac36473d48db4177ea57e05967d9a5d2085"
+      "sha256": "fcd8e8631dc6fdbcaa6be373cc98241f0bbed65df38b9d106b1ebd2d6ed9e218"
     },
     {
       "path": "src/vpiso/NativeGround.java",
-      "sha256": "9beb61098e1101149710cf64588754b4e4b161c4777280d6c8501cf3fa738a04"
+      "sha256": "f8a6b16c4087c1b0a7f4be6ca9d07642794ef103a9defc4db780a0135d8d709c"
     },
     {
       "path": "src/vpiso/NativeGroundShaders.java",
@@ -189,15 +189,15 @@
     },
     {
       "path": "src/vpiso/NativeIsoState.java",
-      "sha256": "581d44b1fd60d62a2052751adf0e0b9ff7401880998ddeda6211c3d9aa0091c2"
+      "sha256": "dec0b1e180135203b408d24dfb1f261581f0fe223cbcb3d04d8468a3d11abc82"
     },
     {
       "path": "src/vpiso/NativeLampShadows.java",
-      "sha256": "48799fdecd7d1f7ca1fb5b9f00b82b6f82adac87190bddd848c7bd95b503f9c8"
+      "sha256": "96dcc1dc62d890c02533af60532c84a3d3e5375bdb6bac5ff25480f8bfa88c14"
     },
     {
       "path": "src/vpiso/NativeLighting.java",
-      "sha256": "7114f74c7769e683b145bdbbe764eb7d32856ad3ed4aad46d275c4e512551ef2"
+      "sha256": "08bb01d8131a64704c0fc2fa44a653a9cb8b0016e88a1a905958c372793eaac1"
     },
     {
       "path": "src/vpiso/NativeObjectClick.java",
@@ -205,15 +205,15 @@
     },
     {
       "path": "src/vpiso/NativeObjectShaders.java",
-      "sha256": "74d208258f26156cd2c709a4b6fef40cd807250f739940f6074df45b4dc31186"
+      "sha256": "99651d412731d00694514955272ca90aa7dd62751739d8e7c5079c1d712fae36"
     },
     {
       "path": "src/vpiso/NativeObjectState.java",
-      "sha256": "684fcbe9b8151b676bde7af8da3b1adcec1212451cbb6057838bb83dc33d5091"
+      "sha256": "0357daf7c551024f21a9e0f01e67f0a05184b5bc1fa2b89fe0177f11fcf592b9"
     },
     {
       "path": "src/vpiso/NativeOverlay.java",
-      "sha256": "38c397da70245edfa0f88438566ea043ca2cdd87a0707da1e71c9b425cb4edbc"
+      "sha256": "e3ed5c0b25aebb742ca53622955fffcdb63282be9e53ca24d3b4bc930a19e218"
     },
     {
       "path": "src/vpiso/NativeOverlayDrawer.java",
@@ -221,7 +221,7 @@
     },
     {
       "path": "src/vpiso/NativeOwnerMetadata.java",
-      "sha256": "816b47749addc72ed7962cd97473e18fed2e1e534bc29c90ea00733b37eb7ecd"
+      "sha256": "adb374874361cd4ff89305b5288c2c58dce9e3ae8a33fec2bb6427006174949b"
     },
     {
       "path": "src/vpiso/NativePictureSource.java",
@@ -245,11 +245,11 @@
     },
     {
       "path": "src/vpiso/NativeShadowMaps.java",
-      "sha256": "8bdea049d2923068f5a174d47335dd394305cc403f6b45a7158d72ce56191c36"
+      "sha256": "86194114783d03840493c885d9592cc56c75dc2c88cca6d6909150f4384e5137"
     },
     {
       "path": "src/vpiso/NativeShadowMasks.java",
-      "sha256": "30bbf5e40d06890bec708f6a0fb848041b5299e12f041bc5a722ca9078b86696"
+      "sha256": "50a5dfcfb0ce204c59502014a041b057d084c11995692cbbb5c535dbc8c6f12c"
     },
     {
       "path": "src/vpiso/NativeSnowMaterial.java",
@@ -257,11 +257,11 @@
     },
     {
       "path": "src/vpiso/NativeSnowOverlay.java",
-      "sha256": "4fca12fbf6113613dd0c9af963b51380bbf0004f140c2dcaa08da4f64acb758b"
+      "sha256": "43cd91a537e4fc61c244574c8670879a7dbe7a694ee5c1646af2d265122b2fa1"
     },
     {
       "path": "src/vpiso/NativeSource.java",
-      "sha256": "b17ba678290d853baba5aff19a3c627657cf7841ac6a8dd02a4190e8b005cf1d"
+      "sha256": "429c534420346c0db55fa49009b5a14a44472d2428f433576d6b770dffe18428"
     },
     {
       "path": "src/vpiso/NativeSourceSurface.java",
@@ -269,23 +269,23 @@
     },
     {
       "path": "src/vpiso/NativeSpotShadows.java",
-      "sha256": "0d5f83dfe46636d57aea30243c9f4a25a8ce75d50f3396fa14539dc2ba8aa00e"
+      "sha256": "9481689c19fbb9f692236bed1e86d05d38f87abf748cdc0ef0a75cee226b9543"
     },
     {
       "path": "src/vpiso/NativeSpriteShadows.java",
-      "sha256": "52daf264a2d97cbdc873a8ca7785a10465cb438dc62ed421a7083fba89caf5de"
+      "sha256": "cda78b1841b11d69c67fd26f05e57ccd5d232a7f5e9f85003c65231d93da29a0"
     },
     {
       "path": "src/vpiso/NativeStyle.java",
-      "sha256": "1a39cd3ef5fd24a988cbdc8cbe118bfaf6ced407cc984f11a12662d2bf0505d6"
+      "sha256": "66a69facaac24baad65586de8ec282a0298c0577d71c5678039a37c1b8feaea6"
     },
     {
       "path": "src/vpiso/NativeSurfaces.java",
-      "sha256": "fb0b3dedd950be7e9d4938f8cbcc4e287174b426a0106db76ef2b0d8a73f68b6"
+      "sha256": "b892580959110647f52fd9045b627b17be50038c55254f9693d635044c40f176"
     },
     {
       "path": "src/vpiso/NativeTerrainOverlay.java",
-      "sha256": "7192af89431ec191ec805c32b30a46dbeafb2f6303cdf8ed5cad1f3c82b96621"
+      "sha256": "3c6a997d646a7e80a19ea854a506396b15bf7c30881feef2f816c387dfe6097f"
     },
     {
       "path": "src/vpiso/NativeTreeCutaway.java",
@@ -293,11 +293,11 @@
     },
     {
       "path": "src/vpiso/NativeTreeLighting.java",
-      "sha256": "e031498906b6b504081e1b3d23fa06059cf5baaf95cf76294682ef3ec6f504a8"
+      "sha256": "9eca17170fb9fab1dc0e7fd333acf295ff9a6adf5553dd64eefb59218ae3f51c"
     },
     {
       "path": "src/vpiso/NativeTreeSort.java",
-      "sha256": "11f0d3a21f57e5ce2c1a759b33f967077a10ec2419906b9151be2a9af1388223"
+      "sha256": "0df72430f2faffbe4c28bc44ed07288153d3286ce07c5967e89b09c955ae7629"
     },
     {
       "path": "src/vpiso/NativeTreeSources.java",
@@ -305,11 +305,11 @@
     },
     {
       "path": "src/vpiso/NativeTrees.java",
-      "sha256": "7aad66cbcdbe1e938369e41a28f21589339de950caaff7fe4fc3483f48e17322"
+      "sha256": "a27edf92621c8dc03e3e623dbd8dca1d6ec01f89b20304280f6f12064376fba7"
     },
     {
       "path": "src/vpiso/NativeVPWaterOverlay.java",
-      "sha256": "cc7f24aab141dbc0b687639d331d1b4f3ad650bf7cab6530626c7892861d777c"
+      "sha256": "d03a891e29b4db7c7e2b6de98cf941108b29bdba005b89ac32c2175d3c646d54"
     },
     {
       "path": "src/vpiso/NativeVehicleHints.java",
@@ -317,7 +317,7 @@
     },
     {
       "path": "src/vpiso/NativeViewData.java",
-      "sha256": "f530c6309113d6b7860f34c47ee9ed5bf98e288a4191300bb16e5fa9691edf50"
+      "sha256": "a33349e16252d1887bf03bdc716e4143557cc8433e6cbb4188a6525ce2ca072e"
     },
     {
       "path": "src/vpiso/NativeVision.java",
@@ -325,7 +325,7 @@
     },
     {
       "path": "src/vpiso/NativeWallCaps.java",
-      "sha256": "e4fe321f072c9f8cc6eef7cab1d90d4ffba5ca615df59f16a3f17d296186782b"
+      "sha256": "e520cfd20c4b991dc5e99554e4143f241b52148d56d92cb2986904957de6f82e"
     },
     {
       "path": "src/vpiso/NativeWallCutaway.java",
@@ -333,15 +333,15 @@
     },
     {
       "path": "src/vpiso/NativeWater.java",
-      "sha256": "5adf1d7587b7fea46f7a86a8374f5b82cac18b4c6a84cf571e9d85bdb837cf38"
+      "sha256": "e6c8024f37bfcad09fa68210e951eeb29f386a96517d68736c38a805a634129d"
     },
     {
       "path": "src/vpiso/NativeWaterShader.java",
-      "sha256": "4301c73419e5fa6654ded22aba371164c6991ed3d4b27457f1b37c8aaba68825"
+      "sha256": "cd3b00a5fccca29cd8c2f479595d9310470cd1e1c997306204ec31077679c257"
     },
     {
       "path": "src/vpiso/NativeWeather.java",
-      "sha256": "186064c9848cf80bdfe920f4f58f4e1a61528dc46264561ed4b179dc65f7ac49"
+      "sha256": "8392be6e15002c14c7a8f33d9f8afc2981a03c8d43ddeccab1bb0880829c5bdb"
     },
     {
       "path": "src/vpiso/NearVegetationCompat.java",
@@ -529,7 +529,7 @@
     },
     {
       "path": "src/vpiso/Patch_ShaderRead.java",
-      "sha256": "02dcdbdbc93ff1aefc38eccb3b36308541c226835cb5ae1a767311d033911554"
+      "sha256": "e9ca8e5abbaf8a90949d222e5186958bb6ede53def93b080e1fd320689bd3ced"
     },
     {
       "path": "src/vpiso/Patch_SkeletonAnimated.java",
@@ -581,7 +581,7 @@
     },
     {
       "path": "src/vpiso/ReflectionVisibility.java",
-      "sha256": "9034e5d99ec99f5c061a8a50aa04c338c291ffab228da2daaa6ecba0ffb24bfe"
+      "sha256": "611890e1334ee27989be1d9be9095266862e8002821cfc52fd7d3fea42e11378"
     },
     {
       "path": "src/vpiso/RetirementBudget.java",
@@ -621,7 +621,7 @@
     },
     {
       "path": "src/vpiso/ShaderPreparation.java",
-      "sha256": "ee8beca97ad66b8dba13dea43e5d69ce8cdea6e6f1d6abbae53265dcbefc8fa5"
+      "sha256": "eba46ce4219acdc41983cc6bcf7f4ee8a4a162c36fef56286d778a1e0ff5cb49"
     },
     {
       "path": "src/vpiso/ShadowCasterCull.java",
@@ -650,6 +650,14 @@
     {
       "path": "src/vpiso3d/Patch_IsoViewOff.java",
       "sha256": "df1b94190f4aa776552b8ee29245149930edabbb89c445054836bc3317f71e32"
+    },
+    {
+      "path": "src/vpiso3d/Patch_IsometricIrisMode.java",
+      "sha256": "5c343262e9a9d8069ee1e68fe890f5f62676753ccf58999ec72d500ecfc6ec97"
+    },
+    {
+      "path": "src/vpiso3d/Patch_IsometricReflections.java",
+      "sha256": "9d255919f4313c6ee78b924b26d5c5d94bf0846ec377a6cc31e0dd63667b131a"
     },
     {
       "path": "src/vpiso3d/Patch_ModelCutaways.java",
@@ -1041,7 +1049,7 @@
     },
     {
       "path": "src/vpisolight/Patch_NativeSourceSprite.java",
-      "sha256": "39e5ff67e9cd562b5cba6ac4857a785c573e81ff8c8aa913ad4cc4dc7347a8c8"
+      "sha256": "94ea9246a9072c6746c75a49dc4e00e540f8ae238a1f7ad03763ed959fb3e060"
     },
     {
       "path": "src/vpisolight/Patch_NativeSourceTreeCapture.java",

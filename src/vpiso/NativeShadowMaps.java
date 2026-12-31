@@ -12,6 +12,11 @@ import viewpoint.render.WorldRenderer;
 /** Generates VP's actual sun/moon maps without drawing its world color or postprocessing. */
 public final class NativeShadowMaps {
     private static final Class<?>[] SCENE = { SceneData.class };
+    private static final Class<?>[] ARGS_FLOOR = { SceneData.class, boolean.class };
+    private static final Class<?>[] ARGS_LONG = { long.class };
+    private static final Class<?>[] ARGS_MODEL_PREPARE = { SceneData.class, long.class, float.class, float.class, float.class, float.class };
+    private static final Class<?>[] ARGS_INT = { int.class };
+    private static final Class<?>[] ARGS_CASCADES = { SceneData.class, int.class };
     private static Object shadows;
     private static int count;
     private static Object basisOwner;
@@ -61,7 +66,7 @@ public final class NativeShadowMaps {
         WorldRenderer.prepare(Long.MAX_VALUE);
         if (!(Boolean) GameAccess.field("viewpoint.render.WorldRenderer", "ready", null)) return false;
         GameAccess.staticCall("viewpoint.render.PackLinks", "follow");
-        if (!IsometricShaders.supports(GlProgram.pack().pack.id)) return false;
+        if (!IsometricShaders.supports(GlProgram.pack().pack)) return false;
         shadows = GameAccess.field("viewpoint.render.WorldRenderer", "shadows", null);
         Object models = GameAccess.field("viewpoint.render.WorldRenderer", "models", null);
         boolean listening = (Boolean) GameAccess.field("viewpoint.platform.GlDebug", "listening", null);
@@ -74,28 +79,23 @@ public final class NativeShadowMaps {
             GameAccess.staticCall("viewpoint.render.FrameStream", "frameStarted");
             GameAccess.call("viewpoint.render.FarRelief", "frame", null, SCENE, scene);
             Object floors = GameAccess.field("viewpoint.render.WorldRenderer", "floors", null);
-            GameAccess.call("viewpoint.render.FloorBakes", "update", floors,
-                    new Class<?>[] { SceneData.class, boolean.class }, scene, false);
-            GameAccess.call("viewpoint.render.PackModels", "upload", null,
-                    new Class<?>[] { long.class }, System.nanoTime());
+            GameAccess.call("viewpoint.render.FloorBakes", "update", floors, ARGS_FLOOR, scene, false);
+            GameAccess.call("viewpoint.render.PackModels", "upload", null, ARGS_LONG, System.nanoTime());
             GameAccess.call("viewpoint.render.Meshes", "prepare", null, SCENE, scene);
             viewpoint.core.Frame frame = IsometricBridge.renderFrame();
-            GameAccess.call("viewpoint.render.ModelPass", "prepare", models,
-                    new Class<?>[] { SceneData.class, long.class, float.class, float.class, float.class, float.class },
+            GameAccess.call("viewpoint.render.ModelPass", "prepare", models, ARGS_MODEL_PREPARE,
                     scene, frame == null ? 0L : frame.number, 1f, 0f, 0f, 0f);
             Object far = GameAccess.field("viewpoint.render.ShadowPass", "farMaps", shadows);
             GameAccess.call("viewpoint.render.FarShadow", "off", far);
             int side = Math.max(256, Math.min(16384, resolution));
             int layers = Math.max(1, Math.min(3, cascades));
-            GameAccess.call("viewpoint.render.ShadowPass", "resize", shadows,
-                    new Class<?>[] { int.class }, side);
+            GameAccess.call("viewpoint.render.ShadowPass", "resize", shadows, ARGS_INT, side);
             boolean lamps,spots;
             SceneData previousCasters = LightweightShadows.enter(scene,effects);
             try {
                 prepareBasis(shadows, scene);
                 if(scene.sunStrength > .02f) {
-                    GameAccess.call("viewpoint.render.ShadowPass", "drawCascades", shadows,
-                            new Class<?>[] { SceneData.class, int.class }, scene, layers);
+                    GameAccess.call("viewpoint.render.ShadowPass", "drawCascades", shadows, ARGS_CASCADES, scene, layers);
                     count = layers;
                 }
                 lamps=NativeLampShadows.draw(shadows,scene);

@@ -22,6 +22,7 @@ public final class NativeSpriteShadows {
     private static final String TEXTURE = "zombie.core.textures.Texture";
     private static final String ID = "zombie.core.textures.TextureID";
     private static final ThreadLocal<Integer> SCOPE = ThreadLocal.withInitial(() -> 0);
+    private static final AtomicInteger ACTIVE_SCOPES = new AtomicInteger();
     private static final Map<Object, Copy> COPIES = new ConcurrentHashMap<>();
     private static final Map<Object, Atlas> ATLASES = new ConcurrentHashMap<>();
     private static final Map<Object, Copy> PRIVATE_COPIES = new ConcurrentHashMap<>();
@@ -141,13 +142,21 @@ public final class NativeSpriteShadows {
 
     public static int enter() {
         int previous = SCOPE.get();
+        if (previous == 0) ACTIVE_SCOPES.incrementAndGet();
         SCOPE.set(previous + 1);
         return previous;
     }
-    public static void leave(int previous) { if (previous == 0) SCOPE.remove(); else SCOPE.set(previous); }
+    public static void leave(int previous) {
+        if (previous == 0) {
+            if (SCOPE.get() != 0) ACTIVE_SCOPES.decrementAndGet();
+            SCOPE.remove();
+        } else {
+            SCOPE.set(previous);
+        }
+    }
 
     private static boolean suppress() {
-        return selected && SCOPE.get()!=0 && !IsometricBridge.capturing() && !IsometricBridge.rendering();
+        return selected && ACTIVE_SCOPES.get() != 0 && SCOPE.get() != 0 && !IsometricBridge.capturing() && !IsometricBridge.rendering();
     }
 
     /** All native character/vehicle/corpse/mannequin blobs converge here; release unsubmitted records. */
@@ -163,12 +172,17 @@ public final class NativeSpriteShadows {
 
     /** The atlas, sprite definition, picking mask and every other view retain their original texture. */
     public static Object texture(Object source) {
-        if (source == null || !suppress() || PRIVATE_COPIES.containsKey(source)) return source;
+        if (source == null || !suppress()) return source;
+        return textureKnown(source, name(source));
+    }
+
+    private static Object textureKnown(Object source, String name) {
+        if (!known(name)) return source;
+        if (PRIVATE_COPIES.containsKey(source)) return source;
         Copy known = COPIES.get(source);
         if (known != null) return known.texture == null ? source : known.texture;
-        String name = name(source);
-        if (!known(name)) return source;
-        int width = integer(source, "getWidth"), height = integer(source, "getHeight");
+        int width = ((zombie.core.textures.Texture) source).getWidth();
+        int height = ((zombie.core.textures.Texture) source).getHeight();
         if (!matches(name,width,height)) return source;
         Copy copy = new Copy();
         copy.source = source;
@@ -185,16 +199,17 @@ public final class NativeSpriteShadows {
 
     /** Actual queue boundary: each folding-chair orientation/state is reported at most once. */
     public static Object submitted(Object source) {
-        Object target = texture(source);
-        if (source == null) return target;
+        if (source == null) return null;
+        String name = name(source);
+        Object target = suppress() ? textureKnown(source, name) : source;
         // A private wrapper retains its source name. Ordinary sprites, UI and
         // PZO worker submissions need no diagnostic table or scope lookups.
-        String name = name(source);
-        if (!name.equals("furniture_seating_indoor_01_60") && !name.equals("furniture_seating_indoor_01_61")
-                && !name.equals("furniture_seating_indoor_01_62") && !name.equals("furniture_seating_indoor_01_63")) return target;
+        if (name.length() != 30 || name.charAt(0) != 'f' || name.charAt(28) != '6'
+                || !name.startsWith("furniture_seating_indoor_01_6")
+                || name.charAt(29) < '0' || name.charAt(29) > '3') return target;
         Copy copy = COPIES.get(source);
         if (copy == null) copy = PRIVATE_COPIES.get(source);
-        int scope = SCOPE.get();
+        int scope = ACTIVE_SCOPES.get() == 0 ? 0 : SCOPE.get();
         if (copy == null && scope == 0) return target;
         Object original = copy == null || copy.source == null ? source : copy.source;
         boolean ready = copy != null && copy.texture != null, capture = IsometricBridge.capturing(), rendering = IsometricBridge.rendering();
@@ -220,8 +235,13 @@ public final class NativeSpriteShadows {
         GameAccess.call("zombie.core.opengl.RenderThread","queueInvokeOnRenderContext",null,new Class<?>[]{Runnable.class},job);
     }
     private static boolean known(String name) {
-        return "street_decoration_01_12".equals(name)||"lighting_outdoor_01_16".equals(name)
-                ||"lighting_outdoor_01_16_on".equals(name)||NativeShadowMasks.get(name)!=null;
+        int len = name.length();
+        if (len == 0) return false;
+        char c0 = name.charAt(0);
+        if (c0 == 's' && len == 23 && "street_decoration_01_12".equals(name)) return true;
+        if (c0 == 'l' && (len == 22 && "lighting_outdoor_01_16".equals(name)
+                || len == 25 && "lighting_outdoor_01_16_on".equals(name))) return true;
+        return NativeShadowMasks.get(name) != null;
     }
     private static boolean matches(String name,int width,int height) {
         NativeShadowMasks.Mask mask=NativeShadowMasks.get(name);

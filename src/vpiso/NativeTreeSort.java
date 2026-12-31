@@ -31,9 +31,16 @@ final class NativeTreeSort {
                 Object tree = trees.get(i);
                 Key key = keys[i];
                 key.tree = tree;
-                key.x = coordinate(tree, "getX");
-                key.y = coordinate(tree, "getY");
-                float z = coordinate(tree, "getZ");
+                float z;
+                if (tree instanceof zombie.iso.IsoObject iso) {
+                    key.x = iso.getX();
+                    key.y = iso.getY();
+                    z = iso.getZ();
+                } else {
+                    key.x = coordinate(tree, "getX");
+                    key.y = coordinate(tree, "getY");
+                    z = coordinate(tree, "getZ");
+                }
                 // Preserve float x+y before double 2*z and both original stable sorts.
                 key.fixed = key.x + key.y + 2d * z;
                 key.projected = rotation != null && rotation.project(key.x, key.y, z, point)

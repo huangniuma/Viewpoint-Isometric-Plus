@@ -15,6 +15,7 @@ import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.*;
 import viewpoint.core.Frame;
 import viewpoint.platform.GlProgram;
+import viewpoint.platform.ShaderPack;
 import viewpoint.platform.ShaderPacks;
 import viewpoint.render.FarRelief;
 import viewpoint.render.FrameContext;
@@ -156,9 +157,17 @@ public final class NativeVPWaterOverlay {
     private GlProgram program;
     private Object producer;
     private int rain, vao, color, depth, tiles, corners, materials, flow, toneLut, width, height;
+    private int tilesW, tilesH, flowW, flowH, matW, matH;
     private ShaderPacks.Active activePack;
     private boolean optics;
     private final float[] floorU=new float[3],floorV=new float[3];
+    private final int[] viewportScratch=new int[4];
+    private final int[][] bindingsScratch=new int[UNITS.length][4];
+    private final float[] matrixScratch=new float[16];
+    private static final Class<?>[] ARGS_DRIFT={double.class,float.class,float.class};
+    private static final Class<?>[] ARGS_CONTEXT={FrameContext.class};
+    private static final Class<?>[] ARGS_WAVES={GlProgram.class,FrameContext.class};
+    private static final Class<?>[] ARGS_PROGRAM={GlProgram.class}, ARGS_INT={int.class};
     private boolean reported;
     private boolean reportedMissingDepth;
     private final FrameContext context = new FrameContext();
@@ -174,7 +183,7 @@ public final class NativeVPWaterOverlay {
     public void draw(Frame frame, NativeReceiver receiver, Snapshot snapshot, boolean enabled, float depthBias,
                      RotationCamera.Snapshot rotation) {
         if (!enabled || !snapshot.ready()) return;
-        int[] viewport = new int[4]; GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
+        int[] viewport = viewportScratch; GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
         if (viewport[2]<=0 || viewport[3]<=0) return;
         if (GL11.glGetInteger(GL11.GL_DEPTH_BITS)==0) {
             if(!reportedMissingDepth) { reportedMissingDepth=true; System.out.println("[VPISO] VP water overlay skipped: native framebuffer has no depth."); }
@@ -189,7 +198,7 @@ public final class NativeVPWaterOverlay {
         long previousOptionsStart=GL32.glGetInteger64i(GL31.GL_UNIFORM_BUFFER_START,optionBinding);
         long previousOptionsSize=GL32.glGetInteger64i(GL31.GL_UNIFORM_BUFFER_SIZE,optionBinding);
         int active=GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
-        int[][] bindings=new int[UNITS.length][4];
+        int[][] bindings=bindingsScratch;
         for(int i=0;i<UNITS.length;i++) {
             GL13.glActiveTexture(GL13.GL_TEXTURE0+UNITS[i]);
             bindings[i][0]=GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
@@ -229,24 +238,43 @@ public final class NativeVPWaterOverlay {
             int waves=0;
             if(optics) {
               GameAccess.call("viewpoint.render.WaveDrift","advance",null,
-                    new Class<?>[]{double.class,float.class,float.class},(double)frame.scene.cloudTime,frame.scene.windX,frame.scene.windZ);
-            GameAccess.call("viewpoint.render.WaveTile","draw",producer,new Class<?>[]{FrameContext.class},context);
+                    ARGS_DRIFT,(double)frame.scene.cloudTime,frame.scene.windX,frame.scene.windZ);
+              GameAccess.call("viewpoint.render.WaveTile","draw",producer,ARGS_CONTEXT,context);
               waves=((Number)GameAccess.call("viewpoint.render.WaveTile","texture",producer)).intValue();
               if(waves==0) throw new IllegalStateException("VP wave producer returned no texture");
             }
             GL13.glActiveTexture(GL13.GL_TEXTURE0+2); GL11.glBindTexture(GL11.GL_TEXTURE_2D,tiles);
-            GL11.glTexImage2D(GL11.GL_TEXTURE_2D,0,GL30.GL_RGBA32F,snapshot.width,snapshot.height,0,GL11.GL_RGBA,GL11.GL_FLOAT,snapshot.pixels());
-            bind(5,GL11.GL_TEXTURE_2D,corners);
-            GL11.glTexImage2D(GL11.GL_TEXTURE_2D,0,GL30.GL_RGBA32F,snapshot.width,snapshot.height,0,GL11.GL_RGBA,GL11.GL_FLOAT,snapshot.corners());
+            boolean tilesResize = tilesW != snapshot.width || tilesH != snapshot.height;
+            if (tilesResize) {
+                GL11.glTexImage2D(GL11.GL_TEXTURE_2D,0,GL30.GL_RGBA32F,snapshot.width,snapshot.height,0,GL11.GL_RGBA,GL11.GL_FLOAT,snapshot.pixels());
+                bind(5,GL11.GL_TEXTURE_2D,corners);
+                GL11.glTexImage2D(GL11.GL_TEXTURE_2D,0,GL30.GL_RGBA32F,snapshot.width,snapshot.height,0,GL11.GL_RGBA,GL11.GL_FLOAT,snapshot.corners());
+                tilesW = snapshot.width; tilesH = snapshot.height;
+            } else {
+                GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D,0,0,0,snapshot.width,snapshot.height,GL11.GL_RGBA,GL11.GL_FLOAT,snapshot.pixels());
+                bind(5,GL11.GL_TEXTURE_2D,corners);
+                GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D,0,0,0,snapshot.width,snapshot.height,GL11.GL_RGBA,GL11.GL_FLOAT,snapshot.corners());
+            }
             if(optics) {
                 bind(9,GL11.GL_TEXTURE_2D,flow);
                 GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT,1);
                 GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH,0);
-                GL11.glTexImage2D(GL11.GL_TEXTURE_2D,0,GL11.GL_RGBA8,snapshot.flowWidth,snapshot.flowHeight,0,GL11.GL_RGBA,GL11.GL_UNSIGNED_BYTE,snapshot.flowPixels());
+                if (flowW != snapshot.flowWidth || flowH != snapshot.flowHeight) {
+                    GL11.glTexImage2D(GL11.GL_TEXTURE_2D,0,GL11.GL_RGBA8,snapshot.flowWidth,snapshot.flowHeight,0,GL11.GL_RGBA,GL11.GL_UNSIGNED_BYTE,snapshot.flowPixels());
+                    flowW = snapshot.flowWidth; flowH = snapshot.flowHeight;
+                } else {
+                    GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D,0,0,0,snapshot.flowWidth,snapshot.flowHeight,GL11.GL_RGBA,GL11.GL_UNSIGNED_BYTE,snapshot.flowPixels());
+                }
             }
             if(!optics) {
                 bind(6,GL11.GL_TEXTURE_2D,materials);
-                GL11.glTexImage2D(GL11.GL_TEXTURE_2D,0,GL30.GL_RGBA32F,snapshot.width,snapshot.height*3,0,GL11.GL_RGBA,GL11.GL_FLOAT,snapshot.materials());
+                int mh = snapshot.height * 3;
+                if (matW != snapshot.width || matH != mh) {
+                    GL11.glTexImage2D(GL11.GL_TEXTURE_2D,0,GL30.GL_RGBA32F,snapshot.width,mh,0,GL11.GL_RGBA,GL11.GL_FLOAT,snapshot.materials());
+                    matW = snapshot.width; matH = mh;
+                } else {
+                    GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D,0,0,0,snapshot.width,mh,GL11.GL_RGBA,GL11.GL_FLOAT,snapshot.materials());
+                }
             }
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER,draw); GL11.glViewport(viewport[0],viewport[1],width,height);
             GL11.glDisable(GL11.GL_SCISSOR_TEST); GL11.glDisable(GL11.GL_STENCIL_TEST); GL11.glDisable(GL11.GL_DEPTH_TEST);
@@ -281,7 +309,7 @@ public final class NativeVPWaterOverlay {
             program.set("uSunStrength",scene.sunStrength); program.set("uSkyLevel",scene.skyR,scene.skyG,scene.skyB);
             program.set("uFogColor",scene.fogR,scene.fogG,scene.fogB);
             program.set("uExposure",((Number)GameAccess.call("viewpoint.render.EyeMeter","exposure",null,
-                    new Class<?>[]{FrameContext.class},context)).floatValue());
+                    ARGS_CONTEXT,context)).floatValue());
             program.set("uHorizon",scene.fogR,scene.fogG,scene.fogB); program.set("uZenith",scene.zenithR,scene.zenithG,scene.zenithB);
             program.set("uSunTrue",scene.sunTrueX,scene.sunTrueY,scene.sunTrueZ);
             program.set("uWind",scene.windX,scene.windZ); program.set("uRainStrength",scene.rain); program.set("uRainClock",scene.time%600f);
@@ -289,22 +317,22 @@ public final class NativeVPWaterOverlay {
             program.set("uReliefCamera",frame.camX,frame.camY);
             program.set("uReliefFlowCells",(float)snapshot.flowCellsX,(float)snapshot.flowCellsY);
             program.set("uBedColoursOn",0f);
-            GameAccess.call("viewpoint.render.FrameUniforms","waves",null,new Class<?>[]{GlProgram.class,FrameContext.class},program,context);
+            GameAccess.call("viewpoint.render.FrameUniforms","waves",null,ARGS_WAVES,program,context);
             program.set("uEye",-IsoCameraMath.DX*IsoCameraMath.DISTANCE,
                     -IsoCameraMath.DY*IsoCameraMath.DISTANCE,-IsoCameraMath.DZ*IsoCameraMath.DISTANCE);
             if (rotation != null) {
-                float[] eye=rotation.view().invert().get(new float[16]);
+                float[] eye=rotation.view().invert().get(matrixScratch);
                 program.set("uEye",eye[12],eye[13],eye[14]);
             }
             // Native inverse maps one screen height to world units. Keep its exact footprint.
-            float[] m=matrix(receiver);
+            float[] m=receiver.inverse.get(matrixScratch);
             float dz=-m[6]/m[10], dx=m[4]+m[8]*dz, dy=m[5]+m[9]*dz;
             // Project the screen-height derivative onto the camera's vertical axis.
             // Its ground-plane length contains a 1/sin(elevation) stretch.
             float span=(float)Math.sqrt(dx*dx+dy*dy)*Math.abs(IsoCameraMath.DY);
             program.set("uCamera",IsoCameraMath.NEAR,IsoCameraMath.FAR,1f,span/(2f*IsoCameraMath.DISTANCE));
             if (rotation != null) {
-                float[] projection=rotation.projection().get(new float[16]);
+                float[] projection=rotation.projection().get(matrixScratch);
                 program.set("uCamera",IsoCameraMath.NEAR,IsoCameraMath.FAR,1f,1f/projection[5]);
             }
             GL30.glBindVertexArray(vao);
@@ -314,8 +342,8 @@ public final class NativeVPWaterOverlay {
                 if(id<=0) continue;
                 bind(7,GL11.GL_TEXTURE_2D,id); program.setInt("nativePage",page+1);
                 Object filter=GameAccess.field("viewpoint.render.TextureFilter","SPRITES",null);
-                GameAccess.call("viewpoint.render.TextureFilter","apply",filter,new Class<?>[]{GlProgram.class},program);
-                int sampler=((Number)GameAccess.call("viewpoint.render.TextureFilter","sampler",filter,new Class<?>[]{int.class},id)).intValue();
+                GameAccess.call("viewpoint.render.TextureFilter","apply",filter,ARGS_PROGRAM,program);
+                int sampler=((Number)GameAccess.call("viewpoint.render.TextureFilter","sampler",filter,ARGS_INT,id)).intValue();
                 GL33.glBindSampler(7,sampler);
                 GL11.glDrawArrays(GL11.GL_TRIANGLES,0,3);
             }
@@ -349,12 +377,10 @@ public final class NativeVPWaterOverlay {
     private void init() {
         if(program!=null && activePack==ShaderPacks.active()) return;
         ShaderPacks.Active nextPack=ShaderPacks.active(); boolean nextOptics=nextPack.pipeline.water;
-        boolean somber=nextPack.pack.id.equals("somber");
+        boolean somber=IsometricShaders.inheritsFrom(nextPack.pack, "somber");
         String header=HEADER.replace("#define PIPELINE_WATER_FFT 0", "#define PIPELINE_WATER_FFT "+(nextPack.pipeline.waterFft?1:0)).replace("in vec2 uv;", "#define VPISO_SOMBER "+(somber?1:0)+"\n#define VPISO_OPTICS "+(nextOptics?1:0)+"\nin vec2 uv;");
         if(!nextOptics) header+="uniform sampler2D uDepth;\n";
-        GlProgram next=GlProgram.fromSources("VPISO native water",new GlProgram.Sources(NativeOverlay.VERTEX,null,null,null,
-                NativeWaterShader.overlayOptions(header+(somber?NativeWaterShader.overlaySomber(nextPack):nextOptics?NativeWaterShader.overlayLibrary():NativeWaterShader.overlayMaterial())
-                +NativeWaterShader.overlayPost(nextPack)+MAIN,nextPack)),Map.of(),Map.of(),List.of("VPISO installed VP water"));
+        GlProgram next=compileWater(header, nextPack, somber, nextOptics);
         try {
         if(vao==0) vao=GL30.glGenVertexArrays();
         if(producer==null && nextOptics) try {
@@ -370,6 +396,7 @@ public final class NativeVPWaterOverlay {
             corners=texture(GL30.GL_RGBA32F,GL11.GL_RGBA,GL11.GL_FLOAT,1,1);
             materials=texture(GL30.GL_RGBA32F,GL11.GL_RGBA,GL11.GL_FLOAT,1,1);
             flow=texture(GL11.GL_RGBA8,GL11.GL_RGBA,GL11.GL_UNSIGNED_BYTE,1,1);
+            tilesW = tilesH = flowW = flowH = matW = matH = 1;
             float[] mesh=(float[])GameAccess.field("viewpoint.world.TileMesh","data",GameAccess.staticCall("viewpoint.world.TileMeshes","floorMesh"));
             for(int axis=0;axis<2;axis++) {
                 float[] coefficients=axis==0?floorU:floorV;
@@ -388,6 +415,34 @@ public final class NativeVPWaterOverlay {
         if(program!=null) program.delete();
         program=next; activePack=nextPack; optics=nextOptics;
     }
+
+    private static GlProgram compileWater(String header, ShaderPacks.Active nextPack, boolean somber, boolean nextOptics) {
+        try {
+            return buildWaterProgram(header, nextPack, nextPack.pack, somber, nextOptics, false);
+        } catch (IllegalStateException error) {
+            if (nextPack.pack.builtIn) throw error;
+            ShaderPack base = IsometricShaders.builtInBase(nextPack.pack);
+            System.out.println("[VPISO] custom shader pack '" + nextPack.pack.id
+                    + "' water overlay fell back to base (" + error.getMessage() + ").");
+            try {
+                if (base != null && base != nextPack.pack) {
+                    return buildWaterProgram(header, nextPack, base, somber, nextOptics, false);
+                }
+            } catch (IllegalStateException ignored) {}
+            return buildWaterProgram(header, nextPack, base != null ? base : nextPack.pack, somber, nextOptics, true);
+        }
+    }
+
+    private static GlProgram buildWaterProgram(String header, ShaderPacks.Active active, ShaderPack sourcePack,
+                                               boolean somber, boolean optics, boolean simpleGrade) {
+        String body = somber ? NativeWaterShader.overlaySomber(sourcePack)
+                : optics ? NativeWaterShader.overlayLibrary()
+                : NativeWaterShader.overlayMaterial(sourcePack);
+        String post = simpleGrade ? NativeWaterShader.overlayPostSimple() : NativeWaterShader.overlayPost(sourcePack);
+        return GlProgram.fromSources("VPISO native water", new GlProgram.Sources(NativeOverlay.VERTEX, null, null, null,
+                NativeWaterShader.overlayOptions(header + body + post + MAIN, active)),
+                Map.of(), Map.of(), List.of("VPISO installed VP water"));
+    }
     private void ensure(int w,int h) {
         if(width==w && height==h && color!=0) return;
         if(color!=0) { GL11.glDeleteTextures(color); GL11.glDeleteTextures(depth); }
@@ -404,9 +459,6 @@ public final class NativeVPWaterOverlay {
         return texture;
     }
     private static void bind(int unit,int target,int texture) { GL13.glActiveTexture(GL13.GL_TEXTURE0+unit); GL11.glBindTexture(target,texture); }
-    private static float[] matrix(NativeReceiver receiver) {
-        return (float[])GameAccess.call("org.joml.Matrix4f","get",receiver.inverse,new Class<?>[]{float[].class},(Object)new float[16]);
-    }
 
     /** Owned by one queued drawer. RGBA = water, shoreline, shore distance, visibility. */
     public static final class Snapshot {
@@ -417,6 +469,9 @@ public final class NativeVPWaterOverlay {
         private float[] cornerDepth=new float[0];
         private float[] materialData=new float[0];
         private final List<Object> pages=new ArrayList<>();
+        private final NativeReceiver scratchReceiver=new NativeReceiver();
+        private final float[] scratchMatrix=new float[16];
+        private final double[] scratchPoint=new double[2];
         private FloatBuffer upload,cornerUpload,materialUpload;
         private ByteBuffer flowUpload;
         private byte[] flowData=new byte[]{(byte)128,(byte)128,0,0};
@@ -429,8 +484,8 @@ public final class NativeVPWaterOverlay {
 
         public void capture(Frame frame,Object cell,int player,RotationCamera.Snapshot rotation) {
             count=0;
-            NativeReceiver receiver=new NativeReceiver(); receiver.capture(frame,player);
-            float[] m=matrix(receiver);
+            NativeReceiver receiver=scratchReceiver; receiver.capture(frame,player);
+            float[] m=receiver.inverse.get(scratchMatrix);
             double loX=Double.POSITIVE_INFINITY,loY=loX,hiX=Double.NEGATIVE_INFINITY,hiY=hiX;
             for(int corner=0;corner<4;corner++) {
                 float u=(corner&1)-receiver.origin[0],v=(corner>>1)-receiver.origin[1];
@@ -441,7 +496,7 @@ public final class NativeVPWaterOverlay {
             }
             if(rotation!=null) {
                 loX=loY=Double.POSITIVE_INFINITY; hiX=hiY=Double.NEGATIVE_INFINITY;
-                double[] point=new double[2];
+                double[] point=scratchPoint;
                 for(int corner=0;corner<4;corner++) if(rotation.ground((corner&1)*rotation.width(),
                         (corner>>1)*rotation.height(),0,point)) {
                     loX=Math.min(loX,point[0]); hiX=Math.max(hiX,point[0]);
@@ -455,68 +510,114 @@ public final class NativeVPWaterOverlay {
             if(hiX-loX>MAX_SIDE-4) minX=(int)Math.floor(frame.camX)-MAX_SIDE/2;
             if(hiY-loY>MAX_SIDE-4) minY=(int)Math.floor(frame.camY)-MAX_SIDE/2;
             int n=width*height;
-            captureFlow(viewpoint.far.Relief.current());
             pages.clear();
-            if(materialData.length<n*12) materialData=new float[n*12]; else Arrays.fill(materialData,0,n*12,0);
-            var mappings=new IdentityHashMap<Object,float[]>();
-            var pageNumbers=new IdentityHashMap<Object,Integer>();
+            boolean needsMaterial=!ShaderPacks.active().pipeline.water;
+            IdentityHashMap<Object,float[]> mappings=null;
+            IdentityHashMap<Object,Integer> pageNumbers=null;
+            boolean materialPrepared=false;
             if(rgba.length<n*4) rgba=new float[n*4]; else Arrays.fill(rgba,0,n*4,0);
             if(cornerDepth.length<n*4) cornerDepth=new float[n*4]; else Arrays.fill(cornerDepth,0,n*4,0);
             Bindings api=Bindings.API;
+            boolean direct=api.square==api.defaultSquare && cell instanceof zombie.iso.IsoCell;
+            zombie.iso.IsoCell isoCell=direct?(zombie.iso.IsoCell)cell:null;
             try {
-                for(int y=0;y<height;y++) for(int x=0;x<width;x++) {
-                    Object square=(Object)api.square.invokeExact(cell,minX+x,minY+y,0);
-                    if(square==null) continue;
-                    Object geometry=(Object)api.water.invokeExact(square);
-                    if(geometry==null || !(boolean)api.valid.invokeExact(geometry)) continue;
-                    float[] depths=(float[])api.depth.invokeExact(geometry);
-                    int at=(y*width+x)*4;
-                    rgba[at]=1; rgba[at+1]=(boolean)api.shore.invokeExact(geometry)?1f:0f;
-                    rgba[at+2]=rgba[at+1]>.5f?0f:16f; rgba[at+3]=1; count++;
-                    System.arraycopy(depths,0,cornerDepth,at,4);
-                    if(!ShaderPacks.active().pipeline.water) {
-                        Object texture=waterTexture(square);
-                        if(texture!=null && (Boolean)GameAccess.call("zombie.core.textures.Texture","isReady",texture)) {
-                            Object page=GameAccess.call("zombie.core.textures.Texture","getTextureId",texture);
-                            if(page!=null) {
-                                Integer number=pageNumbers.get(page);
-                                if(number==null) { pages.add(page); number=pages.size(); pageNumbers.put(page,number); }
-                                float[] mapping=mappings.get(texture);
-                                if(mapping==null) {
-                                    mapping=(float[])GameAccess.call("viewpoint.world.WorldMesher","textureMapping",null,
-                                            new Class<?>[]{GameAccess.type("zombie.core.textures.Texture")},texture);
-                                    mappings.put(texture,mapping);
+                for(int y=0;y<height;y++) {
+                    int wy=minY+y;
+                    int rowBase=y*width;
+                    for(int x=0;x<width;x++) {
+                        int wx=minX+x;
+                        Object square;
+                        boolean isShore;
+                        float[] depths;
+                        if(direct) {
+                            zombie.iso.IsoGridSquare sq=isoCell.getGridSquare(wx,wy,0);
+                            if(sq==null) continue;
+                            zombie.iso.IsoWaterGeometry geometry=sq.getWater();
+                            if(geometry==null || !geometry.isValid()) continue;
+                            square=sq;
+                            isShore=geometry.isbShore();
+                            depths=geometry.depth;
+                        } else {
+                            square=(Object)api.square.invokeExact(cell,wx,wy,0);
+                            if(square==null) continue;
+                            Object geometry=(Object)api.water.invokeExact(square);
+                            if(geometry==null || !(boolean)api.valid.invokeExact(geometry)) continue;
+                            isShore=(boolean)api.shore.invokeExact(geometry);
+                            depths=(float[])api.depth.invokeExact(geometry);
+                        }
+                        int at=(rowBase+x)*4;
+                        rgba[at]=1; rgba[at+1]=isShore?1f:0f;
+                        rgba[at+2]=isShore?0f:16f; rgba[at+3]=1; count++;
+                        System.arraycopy(depths,0,cornerDepth,at,4);
+                        if(needsMaterial) {
+                            if(!materialPrepared) {
+                                materialPrepared=true;
+                                if(materialData.length<n*12) materialData=new float[n*12]; else Arrays.fill(materialData,0,n*12,0);
+                                mappings=new IdentityHashMap<>();
+                                pageNumbers=new IdentityHashMap<>();
+                            }
+                            Object texture=waterTexture(square);
+                            if(texture!=null && (Boolean)GameAccess.call("zombie.core.textures.Texture","isReady",texture)) {
+                                Object page=GameAccess.call("zombie.core.textures.Texture","getTextureId",texture);
+                                if(page!=null) {
+                                    Integer number=pageNumbers.get(page);
+                                    if(number==null) { pages.add(page); number=pages.size(); pageNumbers.put(page,number); }
+                                    float[] mapping=mappings.get(texture);
+                                    if(mapping==null) {
+                                        mapping=(float[])GameAccess.call("viewpoint.world.WorldMesher","textureMapping",null,
+                                                new Class<?>[]{GameAccess.type("zombie.core.textures.Texture")},texture);
+                                        mappings.put(texture,mapping);
+                                    }
+                                    System.arraycopy(mapping,4,materialData,at,4);
+                                    System.arraycopy(mapping,0,materialData,n*4+at,4);
+                                    materialData[n*8+at]=frame.scene.skyR;
+                                    materialData[n*8+at+1]=frame.scene.skyG;
+                                    materialData[n*8+at+2]=frame.scene.skyB;
+                                    materialData[n*8+at+3]=number;
                                 }
-                                System.arraycopy(mapping,4,materialData,at,4);
-                                System.arraycopy(mapping,0,materialData,n*4+at,4);
-                                materialData[n*8+at]=frame.scene.skyR;
-                                materialData[n*8+at+1]=frame.scene.skyG;
-                                materialData[n*8+at+2]=frame.scene.skyB;
-                                materialData[n*8+at+3]=number;
                             }
                         }
                     }
                 }
             } catch(Throwable e) { throw new IllegalStateException("Cannot capture native water squares",e); }
+            if(count==0) return;
+            captureFlow(viewpoint.far.Relief.current());
             // VP ShoreField's diagonal metric and 1/16-square quantization.
-            for(int y=0;y<height;y++) for(int x=0;x<width;x++) {
-                relax(x,y,x-1,y,1f); relax(x,y,x,y-1,1f);
-                relax(x,y,x-1,y-1,1.41421356f); relax(x,y,x+1,y-1,1.41421356f);
+            int stride=width*4;
+            float[] data=rgba;
+            for(int y=0;y<height;y++) {
+                int row=y*stride+2;
+                int prevRow=row-stride;
+                for(int x=0;x<width;x++,row+=4,prevRow+=4) {
+                    float d=data[row];
+                    if(x>0) { float v=data[row-4]+1f; if(v<d) d=v; }
+                    if(y>0) {
+                        float v=data[prevRow]+1f; if(v<d) d=v;
+                        if(x>0) { v=data[prevRow-4]+1.41421356f; if(v<d) d=v; }
+                        if(x+1<width) { v=data[prevRow+4]+1.41421356f; if(v<d) d=v; }
+                    }
+                    data[row]=d;
+                }
             }
-            for(int y=height-1;y>=0;y--) for(int x=width-1;x>=0;x--) {
-                relax(x,y,x+1,y,1f); relax(x,y,x,y+1,1f);
-                relax(x,y,x+1,y+1,1.41421356f); relax(x,y,x-1,y+1,1.41421356f);
+            for(int y=height-1;y>=0;y--) {
+                int row=(y*width+width-1)*4+2;
+                int nextRow=row+stride;
+                for(int x=width-1;x>=0;x--,row-=4,nextRow-=4) {
+                    float d=data[row];
+                    if(x+1<width) { float v=data[row+4]+1f; if(v<d) d=v; }
+                    if(y+1<height) {
+                        float v=data[nextRow]+1f; if(v<d) d=v;
+                        if(x+1<width) { v=data[nextRow+4]+1.41421356f; if(v<d) d=v; }
+                        if(x>0) { v=data[nextRow-4]+1.41421356f; if(v<d) d=v; }
+                    }
+                    data[row]=d;
+                }
             }
-            for(int i=0;i<n;i++) rgba[i*4+2]=Math.min(255,Math.round(rgba[i*4+2]*16f))/16f;
-            if(count>0 && !reportedCapture) {
+            for(int i=0,at=2;i<n;i++,at+=4) data[at]=Math.min(255,Math.round(data[at]*16f))/16f;
+            if(!reportedCapture) {
                 reportedCapture=true;
                 System.out.println("[VPISO] native water snapshot: "+count+" tiles, screen grid="+width+"x"+height+" at "+minX+","+minY);
             }
-        }
-        private void relax(int x,int y,int fromX,int fromY,float cost) {
-            if(fromX<0 || fromY<0 || fromX>=width || fromY>=height) return;
-            int at=(y*width+x)*4+2;
-            rgba[at]=Math.min(rgba[at],rgba[(fromY*width+fromX)*4+2]+cost);
         }
         public void fit(int x,int y,int w,int h,float camX,float camY,float camZ,float[] values) {
             minX=x; minY=y; width=w; height=h; rgba=values.clone(); count=0;
@@ -600,12 +701,12 @@ public final class NativeVPWaterOverlay {
     }
     private static final class Bindings {
         static final Bindings API=new Bindings();
-        final MethodHandle square,water,valid,shore,depth;
+        final MethodHandle defaultSquare,square,water,valid,shore,depth;
         Bindings() {
             try {
                 var lookup=MethodHandles.publicLookup();
                 Class<?> sq=GameAccess.type("zombie.iso.IsoGridSquare"),cell=GameAccess.type("zombie.iso.IsoCell"),geometry=GameAccess.type("zombie.iso.IsoWaterGeometry");
-                square=lookup.unreflect(cell.getMethod("getGridSquare",int.class,int.class,int.class))
+                defaultSquare=square=lookup.unreflect(cell.getMethod("getGridSquare",int.class,int.class,int.class))
                         .asType(MethodType.methodType(Object.class,Object.class,int.class,int.class,int.class));
                 water=lookup.unreflect(sq.getMethod("getWater")).asType(MethodType.methodType(Object.class,Object.class));
                 valid=lookup.unreflect(geometry.getMethod("isValid")).asType(MethodType.methodType(boolean.class,Object.class));

@@ -95,6 +95,28 @@ public final class NativeOverlay {
           }
           return found;
         }
+        bool vpIsoWallReceiver(int id,vec3 pos,out vec3 at,out vec3 n,out vec3 solar,out float base) {
+          at=vec3(0.0);n=vec3(0.0,1.0,0.0);solar=vec3(0.0);base=0.0;
+          if(id<2 || id>=1024)return false;
+          vec4 wall=texelFetch(vpIsoNativeWalls,ivec2(id,0),0);
+          if(wall.w!=1.0 && wall.w!=2.0)return false;
+          int axis=wall.w==1.0?0:2;
+          vec3 ray=vec3(-inverseNative[2].x,inverseNative[2].z*2.4494896,-inverseNative[2].y);
+          float plane=-(axis==0?wall.x:wall.y)-uSceneOrigin[axis];
+          if(abs(ray[axis])<=1.0e-6)return false;
+          at=pos+ray*((plane-pos[axis])/ray[axis]);
+          base=wall.z*2.4494896-uSceneOrigin.y;
+          float height=at.y-base;
+          // The native wall mask supplies the finite visible extent. Cover the
+          // 2D sprite's base lip/top trim without crossing storeys, and clamp
+          // shadow coordinates above the floor plane to avoid underground leaks.
+          if(height<-.22 || height>2.6694896)return false;
+          at.y=clamp(at.y,base+.002,base+2.4475);
+          n=axis==0?vec3(-1,0,0):vec3(0,0,-1);
+          if(dot(n,vpIsoLightingEye-at)<0.0)n=-n;
+          solar=at;
+          return true;
+        }
         void main() {
           vec4 color=texture(nativeColor,uv);
           bool anyShadow=shadowsOn!=0;
@@ -114,14 +136,30 @@ public final class NativeOverlay {
               bool floorValid=false;
               vec4 nativeOwner=metadataOn!=0?texture(nativeMetadata,uv):vec4(0.0);
               ivec2 ownerCode=ivec2(1,0);float floorLevel=nativeWorldZ;
-              bool decoded=metadataOn!=0 && vpIsoDecodeOwner(nativeOwner,ownerCode,floorLevel,floorValid);
-              // Floor contribution survives any number of overlapping foreground
-              // owners; it no longer depends on decoding their identities.
-              if(floorOn!=0)floorValid=vpIsoDecodeFloor(texture(nativeFloor,uv),floorLevel);
+              // Decode floor moments first so multi-storey wall/object-over-floor
+              // mixtures test the actual visible floor level, not only floor(nativeWorldZ).
+              float knownFloorLevel=nativeWorldZ;
+              bool knownFloorValid=floorOn!=0 && vpIsoDecodeFloor(texture(nativeFloor,uv),knownFloorLevel);
+              bool decoded=metadataOn!=0 && vpIsoDecodeOwner(nativeOwner,knownFloorValid,knownFloorLevel,ownerCode,floorLevel,floorValid);
+              if(floorOn!=0) { floorValid=knownFloorValid; if(knownFloorValid)floorLevel=knownFloorLevel; }
               if(metadataOn==0)ownerCode=ivec2(1,0);
               bool bladePixel=decoded && ownerCode==ivec2(-1,0);
               bool wallPixel=decoded && ownerCode.x== -1 && ownerCode.y!=0;
               int sourceId=decoded?vpIsoSourceId(ownerCode):0;
+              // Recover moment-verified 2-component wall + foreground/source edges
+              // so anti-aliased pipe/ladder/character edges over walls do not form
+              // bright unshadowed halos. Ambiguous/corrupted pixels stay rejected.
+              int fallbackWallId=0;
+              if(metadataOn!=0 && !decoded) {
+                ivec2 mixWall,mixSrc;float mixWallShare;
+                if(vpIsoWallForegroundMixture(nativeOwner,mixWall,mixWallShare)) {
+                  if(mixWallShare>=0.5) { ownerCode=mixWall;wallPixel=true;decoded=true; }
+                  else fallbackWallId=mixWall.y;
+                } else if(vpIsoWallSourceMixture(nativeOwner,mixWall,mixSrc,mixWallShare)) {
+                  if(mixWallShare>=0.5) { ownerCode=mixWall;wallPixel=true;decoded=true; }
+                  else { ownerCode=mixSrc;sourceId=vpIsoSourceId(mixSrc);decoded=true; }
+                }
+              }
               if(metadataOn!=0) {
                 if(bladePixel)floorValid=true; // actual VP blade depth
                 else if(floorValid) {
@@ -140,7 +178,7 @@ public final class NativeOverlay {
               if(floorValid && relightOn!=0) {
                 ivec2 square=ivec2(floor(-uSceneOrigin.xz-floorPos.xz))-nativeVisibleOrigin;
                 bool inside=all(greaterThanEqual(square,ivec2(0))) && all(lessThan(square,ivec2(64)));
-                vec4 owner=texture(nativeMetadata,uv);
+                vec4 owner=metadataOn!=0?nativeOwner:texture(nativeMetadata,uv);
                 bool pureFloor=owner.b>=0.0 && owner.a>.999 && owner.r<.001 && abs((floorPos.y+uSceneOrigin.y)/2.4494896-float(nativeVisibleLevel))<.002;
                 if(inside && pureFloor && texelFetch(nativeVisible,square,0).r>.5
                     && texture(nativeRelightValidity,uv).r>.999) {
@@ -148,14 +186,15 @@ public final class NativeOverlay {
                   floorRelit=true;
                 }
               }
-              if(floorValid && !floorRelit)
+              if(floorValid && !floorRelit && any(notEqual(ground,vec3(0))))
                 floorColor=ground*vpIsoLightingRatio(floorPos,vec3(0,1,0),metadataOn!=0?-1.0:step(0.0,surface.a));
               vec3 body=color.rgb-ground;
               vec3 bodyRatio=vec3(1);
               if(any(notEqual(body,vec3(0)))) {
                 bool physical=abs(surface.a)>.5 && (abs(surface.a)<1.5 || abs(surface.a)>2.5);
                 bool uncertainWall=metadataOn!=0 && !decoded && nativeOwner.r<0.0 && nativeOwner.r>=-1.002*nativeOwner.a;
-                bool resolved=false,useProxy=physical && !wallPixel && !uncertainWall;
+                bool resolved=false,useProxy=physical && !wallPixel && !uncertainWall,hasProxyNormal=false;
+                vec4 proxyNormal=vec4(0.0);
                 vec3 at,n,solar;float base,outdoors=-1.0;
                 if(sourceId>=2) {
                   vec2 key;
@@ -173,10 +212,11 @@ public final class NativeOverlay {
                     // corroborates the same plane even when the adjacent part owns
                     // that face. Keep its physical point instead of snapping down
                     // to the current part's bounding-box side.
-                    vec4 proxyNormal=texture(nativeNormals,uv);
-                    bool continuousTop=(kind==3.0 || kind==5.0) && proxyKey.y>0.0 && abs(surface.a)<1.5
-                        && proxyNormal.y>.99 && abs(surface.y-hi.y)<.002
-                        && abs(proxyNormal.a*2.4494896-uSceneOrigin.y-base)<.002;
+                    bool continuousTop=false;
+                    if((kind==3.0 || kind==5.0) && proxyKey.y>0.0 && abs(surface.a)<1.5 && abs(surface.y-hi.y)<.002) {
+                      proxyNormal=texture(nativeNormals,uv);hasProxyNormal=true;
+                      continuousTop=proxyNormal.y>.99 && abs(proxyNormal.a*2.4494896-uSceneOrigin.y-base)<.002;
+                    }
                     vec3 tableAt=vec3(0.0);
                     if(kind==5.0 && vpIsoTableReceiver(pos,ray,key,lo,hi,base,tableAt)) {
                       at=solar=tableAt;n=vec3(0,1,0);useProxy=false;
@@ -187,28 +227,12 @@ public final class NativeOverlay {
                   // Source wall IDs and two moments travel through the exact native
                   // artwork draw/filter. A different foreground cannot borrow the
                   // nearest plant proxy; mixed/fading/unknown walls stay native.
-                  int id=ownerCode.y;
-                  if(id>=2 && id<1024) {
-                    vec4 wall=texelFetch(vpIsoNativeWalls,ivec2(int(id),0),0);
-                    if(wall.w==1.0 || wall.w==2.0) {
-                      int axis=wall.w==1.0?0:2;
-                      vec3 ray=vec3(-inverseNative[2].x,inverseNative[2].z*2.4494896,-inverseNative[2].y);
-                      float plane=-(axis==0?wall.x:wall.y)-uSceneOrigin[axis];
-                      if(abs(ray[axis])>1.0e-6) {
-                        at=pos+ray*((plane-pos[axis])/ray[axis]);
-                        float height=at.y+uSceneOrigin.y-wall.z*2.4494896;
-                        // The native wall mask supplies the finite visible extent.
-                        if(height>=-.08 && height<=2.5294896) {
-                          n=axis==0?vec3(-1,0,0):vec3(0,0,-1);
-                          if(dot(n,vpIsoLightingEye-at)<0.0)n=-n;
-                          solar=at;base=wall.z*2.4494896-uSceneOrigin.y;resolved=true;
-                        }
-                      }
-                    }
-                  }
+                  resolved=vpIsoWallReceiver(ownerCode.y,pos,at,n,solar,base);
                 }
                 if(useProxy)
-                  resolved=vpIsoProxyReceiver(surface,texture(nativeNormals,uv),at,n,solar,base,outdoors);
+                  resolved=vpIsoProxyReceiver(surface,hasProxyNormal?proxyNormal:texture(nativeNormals,uv),at,n,solar,base,outdoors);
+                if(!resolved && fallbackWallId>=2)
+                  resolved=vpIsoWallReceiver(fallbackWallId,pos,at,n,solar,base);
                 if(resolved)bodyRatio=vpIsoLightingRatio(at,n,outdoors,base,solar);
               }
               color.rgb=mix(ground,floorColor,fade)+body*mix(vec3(1),bodyRatio,fade);
@@ -223,11 +247,13 @@ public final class NativeOverlay {
 
     private GlProgram program;
     private Object programPack;
+    private int regionOriginLoc=-1, visibleOriginLoc=-1;
     private NativeStyle.Grade grade = NativeStyle.NEUTRAL;
     public void grade(NativeStyle.Grade value) { grade = value; }
     private final NativeSurfaces surfaces=new NativeSurfaces();
     private int vao, color, depth, width, height, output;
     private final int[] viewport = new int[4];
+    private final int[] savedTextures = new int[17], savedSamplers = new int[17];
     private boolean copiedDepth;
     private boolean reportedReadSource;
     private int ground, groundCopy;
@@ -315,7 +341,7 @@ public final class NativeOverlay {
                      Matrix4f[] matrices, float[] texels, float range, int mapSize, int count, float daylight) {
         int active = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
         int[] lampState=NativeLampShadows.save();
-        int[] textures = new int[17], samplers = new int[17];
+        int[] textures = savedTextures, samplers = savedSamplers;
         for (int i = 0; i < 17; i++) {
             GL13.glActiveTexture(GL13.GL_TEXTURE0 + i);
             textures[i] = GL11.glGetInteger(i == 2 ? GL30.GL_TEXTURE_BINDING_2D_ARRAY : GL11.GL_TEXTURE_BINDING_2D);
@@ -323,10 +349,11 @@ public final class NativeOverlay {
         }
         try (NativeLighting.Scope lighting=NativeLighting.open(effects.needsShadows()?NativeShadowMaps.scene():null,receiver)) {
             if (program == null || programPack!=GlProgram.pack()) {
-                GlProgram next = GlProgram.fromSources("VPISO native effects", new GlProgram.Sources(VERTEX, null, null, null, NativeLighting.fragment(FRAGMENT)),
-                        Map.of(), Map.of(), List.of("VPISO native effects"));
+                GlProgram next = compileOverlayProgram();
                 if(program!=null)program.delete();
                 program=next;programPack=GlProgram.pack();
+                regionOriginLoc=org.lwjgl.opengl.GL20.glGetUniformLocation(program.id(),"vpIsoNativeRegionOrigin");
+                visibleOriginLoc=org.lwjgl.opengl.GL20.glGetUniformLocation(program.id(),"nativeVisibleOrigin");
                 if(vao==0)vao = GL30.glGenVertexArrays();
             }
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, output);
@@ -401,11 +428,11 @@ public final class NativeOverlay {
             program.setInt("vpIsoNativeRegions",11);
             program.setInt("vpIsoNativeRegionsOn",relightMask!=null?1:0);
             if(relightMask!=null) {
-                org.lwjgl.opengl.GL20.glUniform2i(org.lwjgl.opengl.GL20.glGetUniformLocation(program.id(),"vpIsoNativeRegionOrigin"),relightMask.x,relightMask.y);
+                if(regionOriginLoc>=0)org.lwjgl.opengl.GL20.glUniform2i(regionOriginLoc,relightMask.x,relightMask.y);
                 program.setInt("vpIsoNativeRegionLevel",relightMask.z);
             }
             if(rebase) {
-                org.lwjgl.opengl.GL20.glUniform2i(org.lwjgl.opengl.GL20.glGetUniformLocation(program.id(),"nativeVisibleOrigin"),relightMask.x,relightMask.y);
+                if(visibleOriginLoc>=0)org.lwjgl.opengl.GL20.glUniform2i(visibleOriginLoc,relightMask.x,relightMask.y);
                 program.setInt("nativeVisibleLevel",relightMask.z);
             }
             boolean shadowReady=effects.needsShadows() && copiedDepth && ground!=0 && lighting.ready();
@@ -435,6 +462,24 @@ public final class NativeOverlay {
                 GL33.glBindSampler(i, samplers[i]);
             }
             GL13.glActiveTexture(active);
+        }
+    }
+
+    private static GlProgram compileOverlayProgram() {
+        try {
+            return GlProgram.fromSources("VPISO native effects",
+                    new GlProgram.Sources(VERTEX, null, null, null, NativeLighting.fragment(FRAGMENT)),
+                    Map.of(), Map.of(), List.of("VPISO native effects"));
+        } catch (IllegalStateException error) {
+            var active = GlProgram.pack();
+            if (active == null || active.pack == null || active.pack.builtIn) throw error;
+            var fallback = IsometricShaders.builtInBase(active.pack);
+            if (fallback == null || fallback == active.pack) throw error;
+            System.out.println("[VPISO] custom shader pack '" + active.pack.id
+                    + "' native overlay shader fell back to '" + fallback.id + "' (" + error.getMessage() + ").");
+            return GlProgram.fromSources("VPISO native effects",
+                    new GlProgram.Sources(VERTEX, null, null, null, NativeLighting.fragment(FRAGMENT, fallback)),
+                    Map.of(), Map.of(), List.of("VPISO native effects"));
         }
     }
 

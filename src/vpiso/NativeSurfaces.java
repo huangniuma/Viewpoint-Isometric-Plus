@@ -16,6 +16,14 @@ import viewpoint.render.SceneData;
 /** Geometry used only to locate shadow receivers; the displayed art remains native. */
 public final class NativeSurfaces {
     private static final int DEPTH_UNIT=140, EXPOSURE_UNIT=141;
+    private static final int[] UNITS={DEPTH_UNIT,EXPOSURE_UNIT};
+    private static final Class<?>[] ARGS_MESH_DRAW={SceneData.class,GlProgram.class,byte.class};
+    private static final Class<?>[] ARGS_IRIS={GlProgram.class,Matrix4f.class,float.class,boolean.class};
+    private static final Class<?>[] ARGS_VEHICLES={GlProgram.class,boolean.class};
+    private static final float[] AXES_FLOATS={-1,0,0,0,0,0,1f/2.4494896f,0,0,-1,0,0,0,0,0,1};
+    private static final float[] CLIP_FLOATS={2,0,0,0,0,2,0,0,0,0,2,0,-1,-1,-1,1};
+    private static final Matrix4f AXES_MATRIX=new Matrix4f().set(AXES_FLOATS);
+    private static final Matrix4f CLIP_MATRIX=new Matrix4f().set(CLIP_FLOATS);
     private static final Pattern INCLUDE=Pattern.compile("^\\s*#include\\s+\"([^\"]+)\"\\s*$");
     private static final String OUTPUT="""
         in vec3 vpIsoSurfacePos;
@@ -127,13 +135,20 @@ public final class NativeSurfaces {
     private final boolean modelOnly;
     private final NativeReceiverCull receiverCull=new NativeReceiverCull();
     private Object programPack;
-    private int fbo, positions, normals, solar, depth, exposure, width, height, originalDepth;
+    private int fbo, positions, normals, solar, depth, exposure, width, height, texWidth, texHeight, originalDepth;
     private NativeReceiver receiver;
     private boolean ready;
     private final java.nio.ByteBuffer exposurePixels=BufferUtils.createByteBuffer(4096);
+    private final int[] savedBindings=new int[2], savedSamplers=new int[2], drawBuffers;
+    private final float[] inverseFloats=new float[16];
+    private final Vector3f eyeScratch=new Vector3f();
+    private final Matrix4f projectionScratch=new Matrix4f(), forwardScratch=new Matrix4f(), invertScratch=new Matrix4f();
 
     public NativeSurfaces() { this(false); }
-    public NativeSurfaces(boolean modelOnly) { this.modelOnly=modelOnly; }
+    public NativeSurfaces(boolean modelOnly) {
+        this.modelOnly=modelOnly;
+        this.drawBuffers=new int[]{GL30.GL_COLOR_ATTACHMENT0,GL30.GL_COLOR_ATTACHMENT1,modelOnly?0:GL30.GL_COLOR_ATTACHMENT2};
+    }
 
     public void prepare(NativeReceiver value,int source,int w,int h) {
         receiver=value; originalDepth=source; width=w; height=h; ready=false;
@@ -153,7 +168,7 @@ public final class NativeSurfaces {
     }
     private void draw(SceneData scene,Object models,boolean worldMeshes) {
         int active=GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
-        int[] units={DEPTH_UNIT,EXPOSURE_UNIT}, bindings=new int[2], samplers=new int[2];
+        int[] units=UNITS, bindings=savedBindings, samplers=savedSamplers;
         for(int i=0;i<2;i++) {
             GL13.glActiveTexture(GL13.GL_TEXTURE0+units[i]);
             bindings[i]=GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
@@ -169,7 +184,7 @@ public final class NativeSurfaces {
             GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D,0,0,0,64,64,GL11.GL_RED,GL11.GL_UNSIGNED_BYTE,exposurePixels);
             // Meshes.bindPage binds its page on the currently active unit.
             GL13.glActiveTexture(GL13.GL_TEXTURE0);
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER,fbo);GL20.glDrawBuffers(new int[]{GL30.GL_COLOR_ATTACHMENT0,GL30.GL_COLOR_ATTACHMENT1,modelOnly?0:GL30.GL_COLOR_ATTACHMENT2});
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER,fbo);GL20.glDrawBuffers(drawBuffers);
             GL11.glViewport(0,0,width,height);
             GL11.glDisable(GL11.GL_BLEND);GL11.glDisable(GL11.GL_ALPHA_TEST);GL11.glDisable(GL11.GL_CULL_FACE);
             GL11.glDisable(GL11.GL_STENCIL_TEST);GL11.glDisable(GL11.GL_SCISSOR_TEST);
@@ -178,28 +193,25 @@ public final class NativeSurfaces {
             GL11.glEnable(GL11.GL_DEPTH_TEST);GL11.glDepthFunc(GL11.GL_LEQUAL);
             GL11.glClearColor(0,0,0,0);GL11.glClearDepth(1);
             GL11.glClear(GL11.GL_COLOR_BUFFER_BIT|GL11.GL_DEPTH_BUFFER_BIT);
-            Matrix4f projection=projection(receiver);
-            float[] inverse=receiver.inverse.get(new float[16]);
-            Vector3f eye=new Vector3f(inverse[8],-inverse[10]*2.4494896f,inverse[9]).normalize().mul(10000f);
+            Matrix4f projection=projectionInto(receiver,projectionScratch,forwardScratch,invertScratch);
+            float[] inverse=receiver.inverse.get(inverseFloats);
+            Vector3f eye=eyeScratch.set(inverse[8],-inverse[10]*2.4494896f,inverse[9]).normalize().mul(10000f);
             float floor=(float)(Math.floor(scene.originY/2.4494896+1e-5)-scene.originY/2.4494896)*2.4494896f;
             setup(mesh,projection,scene,floor);mesh.set("uEye",eye.x,eye.y,eye.z);mesh.set("vpIsoEye",eye.x,eye.y,eye.z);
             if(worldMeshes) {
                 NativeReceiverCull previous=receiverCull.enter(scene,projection,width,height);
-                try { GameAccess.call("viewpoint.render.Meshes","draw",null,
-                        new Class<?>[]{SceneData.class,GlProgram.class,byte.class},scene,mesh,(byte)2); }
+                try { GameAccess.call("viewpoint.render.Meshes","draw",null,ARGS_MESH_DRAW,scene,mesh,(byte)2); }
                 finally { NativeReceiverCull.restore(previous); }
             }
             setup(model,projection,scene,floor);
             model.set("vpIsoEye",eye.x,eye.y,eye.z);
             // Native colour/shadow poses share the prepared model uploads. Both rigid
             // and skinned native models receive; vehicle material sampling stays VP's.
-            for(boolean rigid:new boolean[]{false,true})
-                GameAccess.call("viewpoint.render.ModelPass","iris",models,
-                        new Class<?>[]{GlProgram.class,Matrix4f.class,float.class,boolean.class},model,projection,0f,rigid);
+            GameAccess.call("viewpoint.render.ModelPass","iris",models,ARGS_IRIS,model,projection,0f,false);
+            GameAccess.call("viewpoint.render.ModelPass","iris",models,ARGS_IRIS,model,projection,0f,true);
             setup(vehicle,projection,scene,floor);
             vehicle.set("vpIsoEye",eye.x,eye.y,eye.z);
-            GameAccess.call("viewpoint.render.ModelPass","irisVehicles",models,
-                    new Class<?>[]{GlProgram.class,boolean.class},vehicle,false);
+            GameAccess.call("viewpoint.render.ModelPass","irisVehicles",models,ARGS_VEHICLES,vehicle,false);
             ready=true;
         } finally {
             for(int i=0;i<2;i++) {
@@ -212,10 +224,12 @@ public final class NativeSurfaces {
 
     /** Native normalized screen/depth from VP coordinates, then normalized clip space. */
     public static Matrix4f projection(NativeReceiver receiver) {
-        Matrix4f axes=new Matrix4f().set(new float[]{-1,0,0,0,0,0,1f/2.4494896f,0,0,-1,0,0,0,0,0,1});
-        Matrix4f nativeForward=new Matrix4f().translate(receiver.origin[0],receiver.origin[1],receiver.origin[2])
-                .mul(new Matrix4f(receiver.inverse).invert()).mul(axes);
-        return new Matrix4f().set(new float[]{2,0,0,0,0,2,0,0,0,0,2,0,-1,-1,-1,1}).mul(nativeForward);
+        return projectionInto(receiver,new Matrix4f(),new Matrix4f(),new Matrix4f());
+    }
+    private static Matrix4f projectionInto(NativeReceiver receiver,Matrix4f out,Matrix4f nativeForward,Matrix4f inverted) {
+        nativeForward.identity().translate(receiver.origin[0],receiver.origin[1],receiver.origin[2])
+                .mul(inverted.set(receiver.inverse).invert()).mul(AXES_MATRIX);
+        return out.set(CLIP_MATRIX).mul(nativeForward);
     }
     private void setup(GlProgram program,Matrix4f projection,SceneData scene,float floor) {
         program.use();program.set("uViewProjection",projection);
@@ -241,15 +255,14 @@ public final class NativeSurfaces {
             programPack=GlProgram.pack();
         }
         if(fbo!=0) {
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D,positions);
-            if(GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D,0,GL11.GL_TEXTURE_WIDTH)==width
-                    && GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D,0,GL11.GL_TEXTURE_HEIGHT)==height)return;
+            if(texWidth==width && texHeight==height)return;
             GL11.glDeleteTextures(positions);GL11.glDeleteTextures(normals);GL11.glDeleteTextures(solar);GL11.glDeleteTextures(depth);GL30.glDeleteFramebuffers(fbo);
         }
         positions=texture(GL30.GL_RGBA32F,GL11.GL_RGBA,width,height);
         normals=texture(GL30.GL_RGBA16F,GL11.GL_RGBA,width,height);
         solar=modelOnly?0:texture(GL30.GL_RGBA32F,GL11.GL_RGBA,width,height);
         depth=texture(GL30.GL_DEPTH_COMPONENT32F,GL11.GL_DEPTH_COMPONENT,width,height);
+        texWidth=width; texHeight=height;
         if(exposure==0)exposure=texture(GL30.GL_R8,GL11.GL_RED,64,64);
         fbo=GL30.glGenFramebuffers();GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER,fbo);
         GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER,GL30.GL_COLOR_ATTACHMENT0,GL11.GL_TEXTURE_2D,positions,0);

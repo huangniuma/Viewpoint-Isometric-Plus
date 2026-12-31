@@ -72,6 +72,7 @@ public final class NativeViewData {
     private ByteBuffer pixels;
     private byte[] topology = new byte[0];
     private final BitSet requested = new BitSet();
+    private int[] requestedRuns = new int[256];
     private final NativeWeather weather = new NativeWeather();
     private int sampledSquares;
     private boolean ready;
@@ -127,9 +128,12 @@ public final class NativeViewData {
         pixels.clear().limit(byteCount);
         if (topology.length < tileCount) topology = new byte[tileCount];
         else Arrays.fill(topology, 0, tileCount, (byte) 0);
+        // Zero direct pixel buffer with 64-bit stores.
+        int clearOff = 0;
+        for (; clearOff + 8 <= byteCount; clearOff += 8) pixels.putLong(clearOff, 0L);
+        for (; clearOff < byteCount; clearOff += 4) pixels.putInt(clearOff, 0);
         // Query only visible chunk columns and their halo. Keep intermediate floors:
         // an existing blacked-out upper floor must not fall back to the floor below.
-        for (int offset = 0; offset < byteCount; offset += 4) pixels.putInt(offset, 0);
         requested.clear();
         for (int i = 0; i < scene.meshCount; i++) {
             if ((scene.meshFlags[i] & (SceneData.VISIBLE | SceneData.NEAR)) == 0) continue;
@@ -142,6 +146,17 @@ public final class NativeViewData {
                 requested.set(start + x1, start + x2);
             }
         }
+        int runCount = 0;
+        for (int start = requested.nextSetBit(0); start >= 0;) {
+            int y = start / width, row = y * width;
+            int end = Math.min(row + width, requested.nextClearBit(start));
+            if (runCount + 4 > requestedRuns.length) requestedRuns = Arrays.copyOf(requestedRuns, requestedRuns.length * 2);
+            requestedRuns[runCount++] = start;
+            requestedRuns[runCount++] = end;
+            requestedRuns[runCount++] = y;
+            requestedRuns[runCount++] = row;
+            start = requested.nextSetBit(end);
+        }
         // Reuse the same 2D footprint for every floor. Preserve z/y/x order and
         // the halo, including missing squares between blacked-out floors.
         int plane = width * height;
@@ -149,74 +164,132 @@ public final class NativeViewData {
         zombie.iso.IsoCell world = cell instanceof zombie.iso.IsoCell live ? live : null;
         // IsoCell may fall through to another player's map. Only the ordinary local map
         // has one authoritative chunk. Never carry chunk references across captures.
-        boolean local = layers >= 5 && world != null && world.getClass() == zombie.iso.IsoCell.class
+        boolean localCell = world != null && world.getClass() == zombie.iso.IsoCell.class
                 && zombie.characters.IsoPlayer.numPlayers == 1 && !zombie.network.GameServer.server
                 && !zombie.network.GameClient.client;
+        boolean skipAboveRoof = localCell && layers >= 5;
+        boolean directBlackout = nativeRenderer instanceof zombie.iso.fboRenderChunk.FBORenderCell
+                && api.blacked == api.defaultBlacked && api.fade == api.defaultFade;
+        zombie.iso.fboRenderChunk.FBORenderCell fboRenderer = directBlackout
+                ? (zombie.iso.fboRenderChunk.FBORenderCell) nativeRenderer : null;
+        boolean anyCollapsed = directBlackout
+                && zombie.iso.fboRenderChunk.FBORenderCutaways.getInstance().isAnyBuildingCollapsed();
         long now = System.currentTimeMillis();
+        ByteBuffer px = pixels;
+        byte[] topo = topology;
+        int[] runs = requestedRuns;
+        long cutLayers = 0L;
         try {
             for (int z = 0; z < layers; z++) {
-                for (int start = requested.nextSetBit(0); start >= 0;) {
-                    int y = start / width, row = y * width;
-                    int end = Math.min(row + width, requested.nextClearBit(start));
-                    // At high levels most of the footprint can be above a neighbouring roof.
-                    // Split at the native 8-tile boundary, including partial halo rows.
-                    int level = minLevel + z;
-                    if (local && level >= 2) {
-                        int x = minX + start - row;
-                        var chunk = world.getChunkForGridSquare(x, minY + y, level);
-                        end = Math.min(end, start + 8 - (x & 7));
-                        if (chunk != null && chunk.loaded && chunk.wx == (x >> 3) && chunk.wy == ((minY + y) >> 3)
-                                && level > chunk.getMaxLevel()) {
-                            start = requested.nextSetBit(end);
-                            continue;
+                int level = minLevel + z;
+                int zPlane = z * plane;
+                boolean layerCut = false;
+                for (int r = 0; r < runCount; r += 4) {
+                    int runStart = runs[r], runEnd = runs[r + 1];
+                    int y = runs[r + 2], row = runs[r + 3];
+                    int wy = minY + y;
+                    if (localCell) {
+                        for (int start = runStart; start < runEnd;) {
+                            int x = minX + start - row;
+                            int end = Math.min(runEnd, start + 8 - (x & 7));
+                            var chunk = world.getChunkForGridSquare(x, wy, level);
+                            boolean validChunk = chunk != null && chunk.loaded && chunk.wx == (x >> 3) && chunk.wy == (wy >> 3);
+                            if (skipAboveRoof && level >= 2 && validChunk && level > chunk.getMaxLevel()) {
+                                start = end;
+                                continue;
+                            }
+                            sampledSquares += end - start;
+                            if (chunk == null) { start = end; continue; }
+                            IsoGridSquare[] directSquares = null;
+                            int tileRowBase = 0;
+                            if (validChunk) {
+                                if (level < chunk.minLevel || level > chunk.maxLevel) { start = end; continue; }
+                                directSquares = chunk.squares[chunk.squaresIndexOfLevel(level)];
+                                tileRowBase = (wy & 7) << 3;
+                            }
+                            for (int column = start; column < end; column++) {
+                                int wx = minX + column - row;
+                                IsoGridSquare square = directSquares != null
+                                        ? directSquares[tileRowBase | (wx & 7)]
+                                        : world.getGridSquare(wx, wy, level);
+                                if (square == null) continue;
+                                if (writeSquare(square, zPlane + column, precipitation, playerIndex, now,
+                                        trees, directBlackout, fboRenderer, anyCollapsed, api, nativeRenderer, px, topo))
+                                    layerCut = true;
+                            }
+                            start = end;
+                        }
+                    } else {
+                        sampledSquares += runEnd - runStart;
+                        for (int column = runStart; column < runEnd; column++) {
+                            int wx = minX + column - row;
+                            IsoGridSquare square = world != null
+                                    ? world.getGridSquare(wx, wy, level)
+                                    : (IsoGridSquare) (Object) api.square.invokeExact(cell, wx, wy, level);
+                            if (square == null) continue;
+                            if (writeSquare(square, zPlane + column, precipitation, playerIndex, now,
+                                    trees, directBlackout, fboRenderer, anyCollapsed, api, nativeRenderer, px, topo))
+                                layerCut = true;
                         }
                     }
-                    sampledSquares += end - start;
-                    for (int column = start; column < end; column++) {
-                        int index = z * plane + column;
-                        IsoGridSquare square = world != null
-                                ? world.getGridSquare(minX + column - row, minY + y, minLevel + z)
-                                : (IsoGridSquare) (Object) api.square.invokeExact(cell, minX + column - row, minY + y, minLevel + z);
-                        if (square == null) continue; // The complete pixel buffer is already zeroed.
-                        int offset = index * 4;
-                        if (precipitation) weather.square(index, square.haveRoof || !square.isOutside());
-                        int caps = NativeWallCaps.caps(square);
-                        int flags = square.getPlayerCutawayFlag(playerIndex, now);
-                        topology[index] = (byte) ((flags & 3) | (caps & (CAP_N | CAP_W)));
-                        pixels.put(offset, (byte) readBlackout(api, square, playerIndex, nativeRenderer));
-                        var treeObject = square.getTree();
-                        if (treeObject != null && trees != null) trees.add(square);
-                        int walls = ((caps & CAP_N) != 0 ? 64 : 0) | ((caps & CAP_W) != 0 ? 32 : 0);
-                        pixels.put(offset + 3, (byte) (128 | walls | (treeObject == null ? 0 : 31)));
-                    }
-                    start = requested.nextSetBit(end);
                 }
+                if (layerCut) cutLayers |= 1L << z;
             }
         } catch (Throwable error) {
             throw new IllegalStateException("Cannot capture native sight and wall-cutaway state", error);
         }
+        // Only layers with at least one cut square can differ from the uncut default (207, 224).
         for (int z = 0; z < layers; z++) {
-            // Stay within a row so the first and last column never borrow a wall across the seam.
-            for (int start = requested.nextSetBit(0); start >= 0;) {
-                int row = start - start % width;
-                int end = Math.min(row + width, requested.nextClearBit(start));
+            if ((cutLayers & (1L << z)) == 0L) continue;
+            int zPlane = z * plane;
+            for (int r = 0; r < runCount; r += 4) {
+                int start = runs[r], end = runs[r + 1], row = runs[r + 3];
                 for (int column = start; column < end; column++) {
-                    int index = z * plane + column;
-                    if (pixels.get(index * 4 + 3) == 0) continue;
+                    int index = zPlane + column;
+                    int offset = index << 2;
+                    if (px.get(offset + 3) == 0) continue;
+                    int c = topo[index];
                     int x = column - row;
-                    int c = topology[index];
-                    int e = x + 1 < width ? topology[index + 1] : 0;
-                    int w = x > 0 ? topology[index - 1] : 0;
-                    int n = column >= width ? topology[index - width] : 0;
-                    int s = column < plane - width ? topology[index + width] : 0;
-                    pixels.put(index * 4 + 1, (byte) (northColumn(c, e, w, n) / 4));
-                    pixels.put(index * 4 + 2, (byte) (westColumn(c, s, n, w) / 4));
+                    int e = x + 1 < width ? topo[index + 1] : 0;
+                    int s = column < plane - width ? topo[index + width] : 0;
+                    if ((c & 3) == 0 && (e & 1) == 0 && (s & 2) == 0) continue;
+                    int w = x > 0 ? topo[index - 1] : 0;
+                    int n = column >= width ? topo[index - width] : 0;
+                    px.putShort(offset + 1, (short) (((northColumn(c, e, w, n) >>> 2) << 8) | (westColumn(c, s, n, w) >>> 2)));
                 }
-                start = requested.nextSetBit(end);
             }
         }
         dirty = true;
         ready = true;
+    }
+
+    private boolean writeSquare(IsoGridSquare square, int index, boolean precipitation, int playerIndex, long now,
+                                NativeTrees trees, boolean directBlackout,
+                                zombie.iso.fboRenderChunk.FBORenderCell fboRenderer, boolean anyCollapsed,
+                                Bindings api, Object nativeRenderer, ByteBuffer px, byte[] topo) throws Throwable {
+        if (precipitation) weather.square(index, square.haveRoof || !square.isOutside());
+        int packed = NativeWallCaps.capsAndTrees(square, trees);
+        int caps = packed & (CAP_N | CAP_W);
+        int cut = square.getPlayerCutawayFlag(playerIndex, now) & 3;
+        topo[index] = (byte) (cut | caps);
+        int blackout;
+        if (directBlackout) {
+            square.isSeen(playerIndex);
+            if (anyCollapsed && square.getBuilding() != null && fboRenderer.isBlackedOutBuildingSquare(square)) {
+                float fade = fboRenderer.getBlackedOutRoomFadeRatio(square);
+                float value = Float.isFinite(fade) ? 1f - Math.max(0f, Math.min(1f, fade)) : 1f;
+                blackout = Math.round(value * 255f);
+            } else {
+                blackout = 255;
+            }
+        } else {
+            blackout = readBlackout(api, square, playerIndex, nativeRenderer);
+        }
+        int walls = ((caps & CAP_N) != 0 ? 64 : 0) | ((caps & CAP_W) != 0 ? 32 : 0);
+        int alpha = 128 | walls | ((packed & 1) != 0 ? 31 : 0);
+        // Big-endian RGBA: R=blackout, G=207 (828/4 uncut N), B=224 (896/4 uncut W), A=alpha.
+        px.putInt(index << 2, (blackout << 24) | 0x00CFE000 | alpha);
+        return cut != 0;
     }
 
     public int sampledSquares() { return sampledSquares; }
@@ -341,6 +414,7 @@ public final class NativeViewData {
 
     private static final class Bindings {
         final MethodHandle square, blacked, fade;
+        final MethodHandle defaultBlacked, defaultFade;
 
         Bindings() {
             try {
@@ -349,8 +423,8 @@ public final class NativeViewData {
                 Class<?> renderer = Class.forName("zombie.iso.fboRenderChunk.FBORenderCell");
                 square = handle(cell, "getGridSquare", Object.class, new Class<?>[] {int.class, int.class, int.class},
                         Object.class, int.class, int.class, int.class);
-                blacked = handle(renderer, "isBlackedOutBuildingSquare", boolean.class, new Class<?>[] {sq}, Object.class, Object.class);
-                fade = handle(renderer, "getBlackedOutRoomFadeRatio", float.class, new Class<?>[] {sq}, Object.class, Object.class);
+                defaultBlacked = blacked = handle(renderer, "isBlackedOutBuildingSquare", boolean.class, new Class<?>[] {sq}, Object.class, Object.class);
+                defaultFade = fade = handle(renderer, "getBlackedOutRoomFadeRatio", float.class, new Class<?>[] {sq}, Object.class, Object.class);
             } catch (ReflectiveOperationException error) {
                 throw new IllegalStateException("This game version has no compatible native sight API", error);
             }

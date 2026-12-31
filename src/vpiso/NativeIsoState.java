@@ -12,6 +12,14 @@ public final class NativeIsoState {
     private static final String CELL = "zombie.iso.fboRenderChunk.FBORenderCell";
     private static final String CUTS = "zombie.iso.fboRenderChunk.FBORenderCutaways";
     private static final Class<?>[] INT = { int.class };
+    private static final Class<?>[] ARGS_PLAYER_INT = { zombie.characters.IsoPlayer.class, int.class };
+    private static final Class<?>[] ARGS_LIST = { ArrayList.class };
+    private static final Class<?>[] ARGS_SQUARE = { zombie.iso.IsoGridSquare.class };
+    private static final Class<?>[] ARGS_INT_LIST = { int.class, ArrayList.class };
+    private static final Class<?>[] ARGS_VEC2 = { zombie.iso.Vector2.class };
+    private static final Class<?>[] ARGS_SQ_DIR = { zombie.iso.IsoGridSquare.class, zombie.iso.IsoDirections.class };
+    private static final int[] ROTATION_LAYERS = { -1, 6 };
+    private static final double[] BOUNDS_POINT = new double[2];
     // 42.23 retains the per-player occlusion grid, but removed the
     // separate IsoCell tile bounds and the previous-origin light counter.
     private static final boolean LEGACY_BOUNDS = hasLegacyBounds();
@@ -59,9 +67,9 @@ public final class NativeIsoState {
 
     private static Object refreshNative(Object cell, Object player, int playerIndex) {
         nativeNeedsRebuild = true;
-        Object renderer = GameAccess.field(CELL, "instance", null);
-        Object cutaways = GameAccess.staticCall(CUTS, "getInstance");
-        GameAccess.set(CELL, "cell", renderer, cell);
+        FBORenderCell renderer = FBORenderCell.instance;
+        Object cutaways = zombie.iso.fboRenderChunk.FBORenderCutaways.getInstance();
+        renderer.cell = (IsoCell) cell;
         GameAccess.set(CUTS, "cell", cutaways, cell);
         GameAccess.set(CELL, "currentTimeMillis", renderer, System.currentTimeMillis());
         refreshBounds(cell, player, playerIndex);
@@ -70,37 +78,32 @@ public final class NativeIsoState {
         GameAccess.call(CELL, "callBeforeWorldRender", renderer, INT, playerIndex);
         Object[] data = (Object[]) GameAccess.field(CELL, "perPlayerData", renderer);
         Object state = data[playerIndex];
-        int level = (int) Math.floor(PoolPitNativeView.height(GameAccess.coordinate(player, "getZ")));
-        int previous = ((Number) GameAccess.field(state.getClass().getName(), "lastZ", state)).intValue();
+        String stateType = state.getClass().getName();
+        int level = (int) Math.floor(PoolPitNativeView.height(((zombie.iso.IsoMovingObject) player).getZ()));
+        int previous = ((Number) GameAccess.field(stateType, "lastZ", state)).intValue();
         if (previous != level) {
             if ((previous < 0) != (level < 0)) invalidate(cell, playerIndex);
             GameAccess.set("zombie.characters.IsoPlayer", "dirtyRecalcGridStack", player, true);
-            GameAccess.set(state.getClass().getName(), "lastZ", state, level);
-            GameAccess.call(CELL, "checkSeenRooms", renderer,
-                    new Class<?>[] { GameAccess.type("zombie.characters.IsoPlayer"), int.class }, player, level);
+            GameAccess.set(stateType, "lastZ", state, level);
+            GameAccess.call(CELL, "checkSeenRooms", renderer, ARGS_PLAYER_INT, player, level);
         }
-        boolean oldCache = (Boolean) GameAccess.field("zombie.iso.fboRenderChunk.FBORenderLevels", "clearCachedSquares", null);
-        GameAccess.set("zombie.iso.fboRenderChunk.FBORenderLevels", "clearCachedSquares", null, true);
+        boolean oldCache = FBORenderLevels.clearCachedSquares;
+        FBORenderLevels.clearCachedSquares = true;
         try {
             float timer = ((Number) GameAccess.field("zombie.characters.IsoPlayer", "dirtyRecalcGridStackTime", player)).floatValue();
-            Object time = GameAccess.staticCall("zombie.GameTime", "getInstance");
-            float multiplier = ((Number) GameAccess.call("zombie.GameTime", "getMultiplier", time)).floatValue();
+            float multiplier = zombie.GameTime.getInstance().getMultiplier();
             GameAccess.set("zombie.characters.IsoPlayer", "dirtyRecalcGridStackTime", player, timer - multiplier / 4f);
             boolean force = (Boolean) GameAccess.call(CELL, "checkNewlyOnScreenChunks", renderer, INT, playerIndex);
-            force |= (Boolean) GameAccess.call(CELL, "recalculateGridStacks", renderer,
-                    new Class<?>[] { GameAccess.type("zombie.characters.IsoPlayer"), int.class }, player, playerIndex);
+            force |= (Boolean) GameAccess.call(CELL, "recalculateGridStacks", renderer, ARGS_PLAYER_INT, player, playerIndex);
             force |= (Boolean) GameAccess.call(CUTS, "checkPlayerRoom", cutaways, INT, playerIndex);
             force |= (Boolean) GameAccess.call("zombie.iso.IsoCell", "SetCutawayRoomsForPlayer", cell);
-            ArrayList<?> chunks = (ArrayList<?>) GameAccess.field(state.getClass().getName(), "onScreenChunks", state);
-            force |= (Boolean) GameAccess.call(CUTS, "checkExteriorWalls", cutaways, new Class<?>[] { ArrayList.class }, chunks);
-            force |= (Boolean) GameAccess.call(CUTS, "checkSlopedSurfaces", cutaways, new Class<?>[] { ArrayList.class }, chunks);
-            if (force) GameAccess.call(CUTS, "squareChanged", cutaways,
-                    new Class<?>[] { GameAccess.type("zombie.iso.IsoGridSquare") }, (Object) null);
-            force |= (Boolean) GameAccess.call(CUTS, "checkOccludedRooms", cutaways,
-                    new Class<?>[] { int.class, ArrayList.class }, playerIndex, chunks);
+            ArrayList<?> chunks = (ArrayList<?>) GameAccess.field(stateType, "onScreenChunks", state);
+            force |= (Boolean) GameAccess.call(CUTS, "checkExteriorWalls", cutaways, ARGS_LIST, chunks);
+            force |= (Boolean) GameAccess.call(CUTS, "checkSlopedSurfaces", cutaways, ARGS_LIST, chunks);
+            if (force) GameAccess.call(CUTS, "squareChanged", cutaways, ARGS_SQUARE, (Object) null);
+            force |= (Boolean) GameAccess.call(CUTS, "checkOccludedRooms", cutaways, ARGS_INT_LIST, playerIndex, chunks);
             GameAccess.call(CELL, "prepareChunksForUpdating", renderer, INT, playerIndex);
-            if (force) GameAccess.call(CUTS, "doCutawayVisitSquares", cutaways,
-                    new Class<?>[] { int.class, ArrayList.class }, playerIndex, chunks);
+            if (force) GameAccess.call(CUTS, "doCutawayVisitSquares", cutaways, ARGS_INT_LIST, playerIndex, chunks);
             GameAccess.call(CELL, "updateChunkLighting", renderer, INT, playerIndex);
             GameAccess.call(CELL, "checkBlackedOutBuildings", renderer, INT, playerIndex);
             GameAccess.call(CELL, "checkBlackedOutRooms", renderer, INT, playerIndex);
@@ -111,7 +114,7 @@ public final class NativeIsoState {
             }
             return renderer;
         } finally {
-            GameAccess.set("zombie.iso.fboRenderChunk.FBORenderLevels", "clearCachedSquares", null, oldCache);
+            FBORenderLevels.clearCachedSquares = oldCache;
         }
     }
 
@@ -119,12 +122,11 @@ public final class NativeIsoState {
     public static void complete(Object renderer, int playerIndex) {
         Object state = ((Object[]) GameAccess.field(CELL, "perPlayerData", renderer))[playerIndex];
         ArrayList<?> chunks = (ArrayList<?>) GameAccess.field(state.getClass().getName(), "onScreenChunks", state);
-        Object core = GameAccess.staticCall("zombie.core.Core", "getInstance");
-        float zoom = ((Number) GameAccess.call("zombie.core.Core", "getZoom", core, INT, playerIndex)).floatValue();
+        float zoom = zombie.core.Core.getInstance().getZoom(playerIndex);
         // These public APIs are identical on both supported builds. Keep the
         // native level grouping and on-screen test, without boxing every floor.
-        for (Object value : chunks) {
-            var chunk = (zombie.iso.IsoChunk) value;
+        for (int idx = 0, n = chunks.size(); idx < n; idx++) {
+            var chunk = (zombie.iso.IsoChunk) chunks.get(idx);
             var levels = chunk.getRenderLevels(playerIndex);
             int lo = chunk.minLevel, hi = chunk.maxLevel;
             for (int z = lo; z <= hi; z++) {
@@ -142,14 +144,16 @@ public final class NativeIsoState {
     }
 
     private static void refreshBounds(Object cell, Object player, int index) {
-        float width = ((Number) GameAccess.call("zombie.iso.IsoCamera", "getOffscreenWidth", null, INT, index)).floatValue();
-        float height = ((Number) GameAccess.call("zombie.iso.IsoCamera", "getOffscreenHeight", null, INT, index)).floatValue();
-        int minX = iso("XToIso", 0f, 0f, 0f), minY = iso("YToIso", width, 0f, 0f);
-        int maxX = iso("XToIso", width, height, 6f), maxY = iso("YToIso", 0f, height, 6f);
+        float width = zombie.iso.IsoCamera.getOffscreenWidth(index);
+        float height = zombie.iso.IsoCamera.getOffscreenHeight(index);
+        int minX = (int) zombie.iso.IsoUtils.XToIso(0f, 0f, 0f);
+        int minY = (int) zombie.iso.IsoUtils.YToIso(width, 0f, 0f);
+        int maxX = (int) zombie.iso.IsoUtils.XToIso(width, height, 6f);
+        int maxY = (int) zombie.iso.IsoUtils.YToIso(0f, height, 6f);
         RotationCamera.Snapshot rotation = RotationCamera.snapshot();
         if (rotation != null) {
-            double[] point = new double[2];
-            for (int corner = 0; corner < 4; corner++) for (int layer : new int[] {-1, 6}) {
+            double[] point = BOUNDS_POINT;
+            for (int corner = 0; corner < 4; corner++) for (int layer : ROTATION_LAYERS) {
                 if (!rotation.ground((corner & 1) * rotation.width(), (corner >> 1) * rotation.height(),
                         rotation.camZ() + layer, point)) continue;
                 minX = Math.min(minX, (int) Math.floor(point[0]));
@@ -158,7 +162,7 @@ public final class NativeIsoState {
                 maxY = Math.max(maxY, (int) Math.ceil(point[1]));
             }
         }
-        Object renderer = GameAccess.field(CELL, "instance", null);
+        FBORenderCell renderer = FBORenderCell.instance;
         Object state = ((Object[]) GameAccess.field(CELL, "perPlayerData", renderer))[index];
         String owner = state.getClass().getName();
         GameAccess.set(owner, "occludedGridX1", state, minX);
@@ -177,16 +181,11 @@ public final class NativeIsoState {
                 || minY != ((Number) GameAccess.field("zombie.iso.IsoCell", "lastMinY", cell)).intValue()) {
             GameAccess.set("zombie.iso.IsoCell", "lightUpdateCount", cell, 10);
         }
-        float viewZ = PoolPitNativeView.height(GameAccess.coordinate(player, "getZ"));
+        float viewZ = PoolPitNativeView.height(((zombie.iso.IsoMovingObject) player).getZ());
         int level = (int) Math.floor(viewZ);
         int maxZ = level < 0 ? (int) Math.ceil(viewZ) + 1
                 : ((Number) GameAccess.field("zombie.iso.IsoCell", "maxHeight", null)).intValue();
         GameAccess.set("zombie.iso.IsoCell", "maxZ", cell, maxZ);
-    }
-
-    private static int iso(String axis, float x, float y, float z) {
-        return ((Number) GameAccess.call("zombie.iso.IsoUtils", axis, null,
-                new Class<?>[] { float.class, float.class, float.class }, x, y, z)).intValue();
     }
 
     private static void refreshPeeking(Object cell, Object player, int index) {
@@ -196,11 +195,9 @@ public final class NativeIsoState {
         Object building = GameAccess.call("zombie.iso.IsoMovingObject", "getCurrentBuilding", player);
         if (building == null) {
             Object direction = GameAccess.call("zombie.characters.IsoGameCharacter", "getForwardDirection", player);
-            Object facing = GameAccess.call("zombie.iso.IsoDirections", "fromAngle", null,
-                    new Class<?>[] { GameAccess.type("zombie.iso.Vector2") }, direction);
+            Object facing = GameAccess.call("zombie.iso.IsoDirections", "fromAngle", null, ARGS_VEC2, direction);
             Object square = GameAccess.call("zombie.iso.IsoMovingObject", "getCurrentSquare", player);
-            building = GameAccess.call("zombie.iso.IsoCell", "GetPeekedInBuilding", cell,
-                    new Class<?>[] { GameAccess.type("zombie.iso.IsoGridSquare"), GameAccess.type("zombie.iso.IsoDirections") }, square, facing);
+            building = GameAccess.call("zombie.iso.IsoCell", "GetPeekedInBuilding", cell, ARGS_SQ_DIR, square, facing);
             if (building != null) rooms[index] = ((Number) GameAccess.field("zombie.iso.IsoCell", "playerPeekedRoomId", cell)).longValue();
         }
         if (before != rooms[index]) GameAccess.set("zombie.characters.IsoPlayer", "dirtyRecalcGridStack", player, true);
@@ -209,17 +206,14 @@ public final class NativeIsoState {
     public static void renderInteraction(Object cell, int playerIndex) {
         // Preserve the native render tail: speech/notes, entity components and tree indicators.
         // VP's alternative WorldText snapshot is skipped for this camera to avoid duplicate text.
-        float recalc = ((Number) GameAccess.staticCall("zombie.iso.IsoGridSquare", "getRecalcLightTime")).floatValue();
-        if (recalc < 0f) GameAccess.call("zombie.iso.IsoGridSquare", "setRecalcLightTime", null,
-                new Class<?>[] { float.class }, 60f);
-        int lightcache = ((Number) GameAccess.staticCall("zombie.iso.IsoGridSquare", "getLightcache")).intValue();
-        if (lightcache <= 0) GameAccess.call("zombie.iso.IsoGridSquare", "setLightcache", null, INT, 90);
+        if (zombie.iso.IsoGridSquare.getRecalcLightTime() < 0f) zombie.iso.IsoGridSquare.setRecalcLightTime(60f);
+        if (zombie.iso.IsoGridSquare.getLightcache() <= 0) zombie.iso.IsoGridSquare.setLightcache(90);
         var world = (zombie.iso.IsoCell) cell;
         for (var object : world.getObjectList()) object.renderlast();
         var updaters = world.getStaticUpdaterObjectList();
-        for (int i = 0; i < updaters.size(); i++) updaters.get(i).renderlast();
-        GameAccess.call("zombie.iso.objects.IsoTree", "checkChopTreeIndicators", null, INT, playerIndex);
-        GameAccess.staticCall("zombie.iso.objects.IsoTree", "renderChopTreeIndicators");
+        for (int i = 0, n = updaters.size(); i < n; i++) updaters.get(i).renderlast();
+        zombie.iso.objects.IsoTree.checkChopTreeIndicators(playerIndex);
+        zombie.iso.objects.IsoTree.renderChopTreeIndicators();
         if (LEGACY_BOUNDS) {
             GameAccess.set("zombie.iso.IsoCell", "lastMinX", cell, GameAccess.field("zombie.iso.IsoCell", "minX", cell));
             GameAccess.set("zombie.iso.IsoCell", "lastMinY", cell, GameAccess.field("zombie.iso.IsoCell", "minY", cell));
@@ -227,7 +221,7 @@ public final class NativeIsoState {
         // Cursor validation, clicks and VP preview geometry were captured before publishing
         // this model frame. Repeating DoBuilding here could confirm an action twice.
         Object cursor = GameAccess.call("zombie.iso.IsoCell", "getDrag", cell, INT, playerIndex);
-        if (cursor == null || (Boolean) GameAccess.staticCall("zombie.GameTime", "isGamePaused")) {
+        if (cursor == null || zombie.GameTime.isGamePaused()) {
             NativePlacement.renderOpaque(cell, playerIndex);
         }
     }

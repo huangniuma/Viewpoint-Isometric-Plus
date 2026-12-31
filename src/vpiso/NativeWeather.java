@@ -63,7 +63,9 @@ public final class NativeWeather {
         int count=width*height*layers;
         if (pixels==null || pixels.capacity()<count) pixels=ByteBuffer.allocateDirect(count);
         pixels.clear().limit(count);
-        for (int i=0;i<count;i++) pixels.put(i,(byte)0);
+        int i=0;
+        for (;i+8<=count;i+=8) pixels.putLong(i,0L);
+        for (;i<count;i++) pixels.put(i,(byte)0);
         dirty=true;
     }
 

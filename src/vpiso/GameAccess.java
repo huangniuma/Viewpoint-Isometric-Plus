@@ -63,7 +63,7 @@ public final class GameAccess {
         try {
             Members members = members(owner);
             for (MethodEntry entry = members.methods.get(name); entry != null; entry = entry.next) {
-                if (Arrays.equals(entry.signature, signature)) return entry.method.invoke(target, args);
+                if (entry.signature == signature || Arrays.equals(entry.signature, signature)) return entry.method.invoke(target, args);
             }
             // Only an unresolved overload locks; warmed calls read immutable entries.
             Method resolved = null;

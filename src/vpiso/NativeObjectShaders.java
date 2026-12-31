@@ -131,12 +131,24 @@ public final class NativeObjectShaders {
                         "translucent(color, alpha * vpIsoObjectOpacity() * vpIsoGeometryOpacity(), fromEye);",path);
             } else if(path.equals("model_glass.frag")) {
                 source=once(source,"#include \"lib/hsv.glsl\"","#include \"lib/hsv.glsl\"\n#include \"lib/look.glsl\"\nflat in int vLook;\nuniform int uModelFilter;",path);
-                source=once(source,"vGlass == 1, 0);","vGlass == 1, vpIsoObjectPartial() ? uModelFilter : 0);",path);
+                // Keep the original modelArt(...) and glass alpha-discard lines verbatim at
+                // top-level scope so material/VFX addons patching model_glass.frag remain valid.
+                source=once(source,"void main()",
+                        "\nvec4 vpIsoModelArt(int slot, vec2 uv, vec2 dx, vec2 dy, vec3 posDx, vec3 posDy, bool upright, int mode) {\n"
+                        + "  return modelArt(slot, uv, dx, dy, posDx, posDy, upright, vpIsoObjectPartial() ? uModelFilter : mode);\n"
+                        + "}\n"
+                        + "#define modelArt vpIsoModelArt\n"
+                        + "void main()",path);
                 source=once(source,"if (vGlass == 0 || c.a < uAlphaRange.x || c.a >= uAlphaRange.y) discard;",
-                        "if (vpIsoObjectPartial()) {\n"
+                        "\n  if (vpIsoObjectPartial()) {\n"
                         + "    if (vLook >= 0) c = look(vLook,vUv,c);\n"
                         + "    if (c.a < 0.01) discard;\n"
-                        + "  } else if (vGlass == 0 || c.a < uAlphaRange.x || c.a >= uAlphaRange.y) discard;",path);
+                        + "  }\n"
+                        + "#define vGlass (vpIsoObjectPartial() ? 1 : vGlass)\n"
+                        + "#define uAlphaRange (vpIsoObjectPartial() ? vec2(-1.0, 1.0e9) : uAlphaRange)\n"
+                        + "  if (vGlass == 0 || c.a < uAlphaRange.x || c.a >= uAlphaRange.y) discard;\n"
+                        + "#undef vGlass\n"
+                        + "#undef uAlphaRange\n",path);
                 // Apply native opacity once and keep the colour hook for material addons.
                 source=once(source,"translucent(colour, c.a, length(vPos - uEye));",
                         "c.a *= vpIsoObjectOpacity() * vpIsoGeometryOpacity();\n"

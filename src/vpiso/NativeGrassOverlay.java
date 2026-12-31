@@ -10,7 +10,9 @@ import viewpoint.render.WorldRenderer;
 public final class NativeGrassOverlay extends NativeTerrainOverlay {
     private static final String PASS="viewpoint.render.GrassPass";
     private static final int[] UNITS={BASE_UNIT,144,145};
+    private static Class<?>[] argsGrassDraw;
     private static NativeGrassOverlay active;
+    private int[] drawTargets;
     public static final String GLSL="""
         uniform float vpIsoNativeGrass;
         uniform sampler2D vpIsoGrassBase;
@@ -70,11 +72,12 @@ public final class NativeGrassOverlay extends NativeTerrainOverlay {
         program.set("vpIsoNativeGrass",active==null?0f:1f);
         if (active!=null) {
             int unit=GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
-            int[] textures={active.color,active.ground,active.occlusion};
-            for(int i=0;i<UNITS.length;i++) {
-                GL13.glActiveTexture(GL13.GL_TEXTURE0+UNITS[i]);
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D,textures[i]);GL33.glBindSampler(UNITS[i],0);
-            }
+            GL13.glActiveTexture(GL13.GL_TEXTURE0+BASE_UNIT);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D,active.color);GL33.glBindSampler(BASE_UNIT,0);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0+144);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D,active.ground);GL33.glBindSampler(144,0);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0+145);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D,active.occlusion);GL33.glBindSampler(145,0);
             GL13.glActiveTexture(unit);
             GL11.glEnable(GL11.GL_DEPTH_TEST);GL11.glDepthFunc(GL11.GL_LEQUAL);GL11.glDepthMask(true);
             program.setInt("vpIsoGrassBase",BASE_UNIT);
@@ -92,7 +95,7 @@ public final class NativeGrassOverlay extends NativeTerrainOverlay {
     public void draw(Frame frame,NativeReceiver receiver,int floorTexture,int occlusionTexture) {
         if (viewpoint.render.Grass.reach()==0) return;
         if (!ready()) return;
-        Bindings saved=new Bindings(UNITS,2,false);
+        Bindings saved=saveBindings(UNITS,2,false);
         Object models=GameAccess.field("viewpoint.render.WorldRenderer","models",null);
         boolean prepared=false;
         IsometricBridge.rendering(frame);
@@ -103,14 +106,17 @@ public final class NativeGrassOverlay extends NativeTerrainOverlay {
             prepare(frame,models);
             prepared=true;
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER,saved.draw);
-            int[] targets=new int[saved.buffers.length];targets[0]=saved.draw==0?saved.buffers[0]:GL30.GL_COLOR_ATTACHMENT0;
-            if(masked) { targets[7]=GL30.GL_COLOR_ATTACHMENT0+7; targets[6]=GL30.GL_COLOR_ATTACHMENT0+6; }
-            saved.select(targets);
+            if(drawTargets==null || drawTargets.length!=saved.buffers.length) drawTargets=new int[saved.buffers.length];
+            else java.util.Arrays.fill(drawTargets,0);
+            drawTargets[0]=saved.draw==0?saved.buffers[0]:GL30.GL_COLOR_ATTACHMENT0;
+            if(masked) { drawTargets[7]=GL30.GL_COLOR_ATTACHMENT0+7; drawTargets[6]=GL30.GL_COLOR_ATTACHMENT0+6; }
+            saved.select(drawTargets);
             GL11.glViewport(viewport[0],viewport[1],width,height);
             bindBase();
             Object surfaces=GameAccess.field("viewpoint.render.WorldRenderer","surfaces",null);
             Object grass=GameAccess.field("viewpoint.render.SurfacePass","grass",surfaces);
-            GameAccess.call(PASS,"draw",grass,new Class<?>[]{FrameContext.class,GameAccess.type("viewpoint.render.Targets")},
+            if(argsGrassDraw==null) argsGrassDraw=new Class<?>[]{FrameContext.class,GameAccess.type("viewpoint.render.Targets")};
+            GameAccess.call(PASS,"draw",grass,argsGrassDraw,
                     context,GameAccess.field("viewpoint.render.WorldRenderer","targets",null));
         } finally {
             if (prepared) GameAccess.call("viewpoint.render.ModelPass","endFrame",models);

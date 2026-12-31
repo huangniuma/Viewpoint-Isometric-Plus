@@ -7,9 +7,8 @@ public final class Patch_ShaderRead {
     @Patch.OnExit
     public static void exit(@Patch.Argument(0) String path, @Patch.Argument(1) Object active,
                             @Patch.Argument(2) Object fromPack, @Patch.Return(readOnly=false) String source) {
-        if (Main.compatible && active instanceof ShaderPack pack
-                && IsometricBridge.blockedReason(pack.id, false, 0, false, false) == null) {
-            source = IsometricShaders.rewrite(path, source);
+        if (Main.compatible && active instanceof ShaderPack pack && IsometricShaders.supports(pack)) {
+            source = IsometricShaders.rewrite(path, source, pack);
         }
     }
 }

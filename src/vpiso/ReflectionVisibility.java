@@ -28,6 +28,8 @@ public final class ReflectionVisibility {
         if (surface != null && source != null) SOURCES.put(surface, source);
     }
 
+    static boolean hasSources() { return OptionalScans.CURRENT.length > 0 || !SOURCES.isEmpty(); }
+
     public void capture(Frame frame, Object cell, int player) {
         this.frame = frame;
         alphas.clear();
@@ -55,6 +57,12 @@ public final class ReflectionVisibility {
 
     private static boolean currentSource(Object cell, Object square, Object source) {
         if (square == null) return false;
+        if (cell instanceof zombie.iso.IsoCell isoCell && square instanceof zombie.iso.IsoGridSquare isoSquare) {
+            if (isoCell.getGridSquare(isoSquare.x, isoSquare.y, isoSquare.z) != isoSquare) return false;
+            var objects = isoSquare.getObjects();
+            for (int i = 0, n = objects.size(); i < n; i++) if (objects.get(i) == source) return true;
+            return false;
+        }
         int x = ((Number) GameAccess.field("zombie.iso.IsoGridSquare", "x", square)).intValue();
         int y = ((Number) GameAccess.field("zombie.iso.IsoGridSquare", "y", square)).intValue();
         int z = ((Number) GameAccess.field("zombie.iso.IsoGridSquare", "z", square)).intValue();

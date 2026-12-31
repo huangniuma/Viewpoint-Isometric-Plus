@@ -28,8 +28,8 @@ public final class IsometricText {
         Map.entry("Authors: Hesin, GPT6", "作者：Hesin、GPT6"),
         Map.entry("Original isometric view with independent effects and optional Viewpoint 3D models.",
                 "在原版等距视角下提供可独立开关的效果，并可选用 Viewpoint 3D 模型。"),
-        Map.entry("Requires Project Zomboid 42.22.2 / 42.23.0, matching Viewpoint 0.1.7 / 0.1.7.2 and ZombieBuddy 2.3.4.",
-                "需要《僵尸毁灭工程》42.22.2 / 42.23.0、对应的 Viewpoint 0.1.7 / 0.1.7.2 和 ZombieBuddy 2.3.4。"),
+        Map.entry("Requires Project Zomboid 42.22.2 / 42.23.0, Viewpoint 0.1.7+ (ABI-compatible) and ZombieBuddy 2.3.4.",
+                "需要《僵尸毁灭工程》42.22.2 / 42.23.0、Viewpoint 0.1.7+（兼容热更新）和 ZombieBuddy 2.3.4。"),
         Map.entry("Changes are saved automatically. The master switch turns all isometric enhancements on or off.",
                 "设置自动保存；总开关可启用或关闭全部等距增强功能。"),
         Map.entry("Dynamic shadows: off.", "动态阴影：已关闭。"),
@@ -83,8 +83,8 @@ public final class IsometricText {
                 "开启光影与环境增强后，可在原版外观和 3D 模型下调节日月、灯具、手电筒和车灯的阴影。灯光质量沿用 VP 光影包。"),
         Map.entry("Native mode preserves indoor lamps and existing window light. Dynamic shadows replace separate native shadow blobs and known embedded sprite shadows while available.",
                 "原版外观模式保留室内灯光和原有窗边采光。动态阴影可用时，替换原版独立固定阴影及已识别的贴图内嵌阴影。"),
-        Map.entry("Shadows and 3D models support Default, Vivid, Somber, Library and True Weathers. FSR 3, XeSS and DLSS use Viewpoint's resolution settings and hardware requirements. Frame generation has its own switch here. SSR must be off. Original world appearance stays at native resolution.",
-                "阴影和 3D 模型支持 Default、Vivid、Somber、Library 和 True Weathers。FSR 3、XeSS、DLSS 沿用 Viewpoint 的分辨率设置与硬件要求。帧生成使用本页独立开关；需要关闭屏幕空间反射（SSR）。原版外观保持原生分辨率。"),
+        Map.entry("Shadows and 3D models support Viewpoint Modern shader packs (built-in and custom packs), SSR, FSR 3, XeSS and DLSS, and coexist with Minecraft/Iris shader packs (used in 1st/3rd person). Frame generation has its own switch here. Original world appearance stays at native resolution.",
+                "阴影和 3D 模型支持 Viewpoint 现代着色器包（内置及自定义光影包）、屏幕空间反射（SSR）、FSR 3、XeSS 与 DLSS，并可与 Minecraft/Iris 光影包共存（第一/第三人称保持 Iris 光影）。帧生成使用本页独立开关。原版外观保持原生分辨率。"),
         Map.entry("Frame generation","帧生成"),
         Map.entry("Frame generation base rate","帧生成基础帧率"),
         Map.entry("Follow game limit","跟随游戏上限"),
@@ -117,8 +117,8 @@ public final class IsometricText {
         Map.entry("Enable compatible graphics", "启用兼容图形配置"),
         Map.entry("Dismiss", "关闭提示"),
         Map.entry("Viewpoint Isometric Plus is ready.", "状态：已就绪，等待场景。"),
-        Map.entry("Keeps Default, Vivid, Somber, Library or True Weathers and the selected upscaler; otherwise selects Library. Disables SSR. Keeps both frame generation settings. Applies to Viewpoint graphics too.",
-                "保留当前 Default、Vivid、Somber、Library 或 True Weathers 及所选升频；其他包切换到 Library。关闭屏幕空间反射（SSR），保留两种视角的帧生成设置；也会改变 Viewpoint 其他视角的图形配置。"),
+        Map.entry("Switches to Modern mode and selects Library only if the current pack is unsupported (such as Vanilla). Keeps supported Viewpoint packs, Minecraft/Iris packs, SSR, upscaling and frame generation settings.",
+                "切换为现代模式，仅在当前着色器包不受支持（如原版模式）时切换到 Library。保留已支持的 Viewpoint 光影包、Minecraft/Iris 光影包、SSR、升频与帧生成设置。"),
         Map.entry("Cannot apply graphics settings. See the [VPISO] error in console.txt.",
                 "无法应用图形配置，请查看 console.txt 中的 [VPISO] 错误。"),
         Map.entry("Viewpoint Isometric Plus: enhanced isometric rendering off", "状态：已关闭，使用原版画面。"),
@@ -127,7 +127,7 @@ public final class IsometricText {
         Map.entry("Viewpoint Isometric Plus is armed. Return to isometric view with VP's O key.",
                 "等距增强已待命，按 VP 的 O 键返回原版等距视角。")
     );
-    private static final String EXTRA_GLYPHS = "等距增强正在等待：正在使用 Minecraft/Iris 着色器包为（需要 Library）；升频已开启；屏幕空间反射（SSR）已开启；补帧已开启；阴影需要启用原版区块渲染器；等距增强在捕获场景绘制场景时失败，已停用。请查看 console.txt 中的 [VPISO] 错误。";
+    private static final String EXTRA_GLYPHS = "等距增强正在等待：正在使用 Minecraft/Iris 着色器包为（请选择现代模式和支持的 VP 光影包）；升频已开启；不支持的升频模式；屏幕空间反射（SSR）已开启；补帧已开启；阴影需要启用原版区块渲染器；等距增强在捕获场景绘制场景时失败，已停用。请查看 console.txt 中的 [VPISO] 错误。";
     private static final String fontFile = findFont();
     private static ImFont chineseFont;
     private static long fontContext;
@@ -157,6 +157,7 @@ public final class IsometricText {
                     .replace("Minecraft/Iris pack is active", "正在使用 Minecraft/Iris 着色器包")
                     .replace("shader pack is loading", "正在加载着色器包")
                     .replace("shader pack is ", "着色器包为 ")
+                    .replace("(select Modern mode with a VP shader pack)", "（请选择现代模式和支持的 VP 光影包）")
                     .replace("(use Default, Vivid, Somber, Library or True Weathers)", "（请选择 Default、Vivid、Somber、Library 或 True Weathers）")
                     .replace("unsupported upscaling mode", "不支持的升频模式")
                     .replace("SSR is on", "屏幕空间反射（SSR）已开启")

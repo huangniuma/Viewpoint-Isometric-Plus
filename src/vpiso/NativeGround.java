@@ -1,10 +1,13 @@
 package vpiso;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.AbstractSet;
 import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.BitSet;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.NoSuchElementException;
 import org.lwjgl.opengl.*;
 import zombie.core.textures.TextureDraw;
 
@@ -27,9 +30,10 @@ public final class NativeGround {
     public static final int WALL_OWNERS=1024;
     public static final int SOURCE_OWNERS=65536;
     public static final int METADATA_FORMAT=2;
-    private record WallPlane(int coordinate, int level, int axis) {}
-    private static final Map<WallPlane,Integer> WALL_KEYS=new HashMap<>();
-    private static final WallPlane[] WALL_PLANES=new WallPlane[WALL_OWNERS];
+    private static final int WALL_TABLE_MASK = 2047;
+    private static final long[] WALL_KEY_TABLE = new long[WALL_TABLE_MASK + 1];
+    private static final int[] WALL_VAL_TABLE = new int[WALL_TABLE_MASK + 1];
+    private static final long[] WALL_PLANES=new long[WALL_OWNERS];
     private static final int[] WALL_REFS=new int[WALL_OWNERS];
     private static final float[] WALL_DATA=new float[WALL_OWNERS*4];
     private static final float[] SOURCE_DATA=new float[SOURCE_OWNERS*12];
@@ -39,12 +43,183 @@ public final class NativeGround {
     private static final ArrayDeque<Integer> SOURCE_FREE=new ArrayDeque<>();
     private static int nextSource=2;
     private static boolean sourcesPending;
-    private static final ArrayDeque<Integer> SOURCE_STACK=new ArrayDeque<>();
+    private static int[] sourceStack=new int[32];
+    private static int sourceStackSize;
     private static int sourceOwner;
-    private static final ArrayDeque<Integer> WALL_FREE=new ArrayDeque<>();
+    private static int[] wallStack=new int[16];
+    private static int wallStackSize;
+    private static final IntRing WALL_FREE=new IntRing(64);
     private static int nextWall=2,wallOwner;
     private static long wallRevision;
     private static final long[] OWNER_REVISIONS=new long[193];
+    private static int lastSurfaceFbo = -1;
+    private static Surface lastSurface;
+    private static int lastChunkId = -1;
+    private static Surface lastChunkSurface;
+
+    private static final class IntRing {
+        private int[] data;
+        private int head, size;
+        IntRing(int cap) { data = new int[cap]; }
+        boolean isEmpty() { return size == 0; }
+        void addLast(int v) {
+            if (size == data.length) {
+                int[] next = new int[data.length * 2];
+                int first = data.length - head;
+                System.arraycopy(data, head, next, 0, first);
+                System.arraycopy(data, 0, next, first, head);
+                data = next;
+                head = 0;
+            }
+            data[(head + size++) & (data.length - 1)] = v;
+        }
+        int removeFirst() {
+            int v = data[head];
+            head = (head + 1) & (data.length - 1);
+            size--;
+            return v;
+        }
+    }
+
+    private static final class IntBitSet extends AbstractSet<Integer> {
+        private final long[] fixedBits;
+        private final BitSet dynamicBits;
+        int[] list;
+        int count;
+
+        IntBitSet(int initialListCap, int fixedLimit) {
+            list = new int[initialListCap];
+            if (fixedLimit > 0) {
+                fixedBits = new long[(fixedLimit + 63) >>> 6];
+                dynamicBits = null;
+            } else {
+                fixedBits = null;
+                dynamicBits = new BitSet();
+            }
+        }
+
+        boolean addInt(int id) {
+            if (fixedBits != null) {
+                int word = id >>> 6;
+                long bit = 1L << (id & 63);
+                if ((fixedBits[word] & bit) != 0L) return false;
+                fixedBits[word] |= bit;
+            } else {
+                if (dynamicBits.get(id)) return false;
+                dynamicBits.set(id);
+            }
+            if (count == list.length) list = Arrays.copyOf(list, list.length * 2);
+            list[count++] = id;
+            return true;
+        }
+
+        void clearFast() {
+            if (count == 0) return;
+            if (fixedBits != null) {
+                for (int i = 0; i < count; i++) {
+                    int id = list[i];
+                    fixedBits[id >>> 6] &= ~(1L << (id & 63));
+                }
+            } else {
+                dynamicBits.clear();
+            }
+            count = 0;
+        }
+
+        @Override public int size() { return count; }
+        @Override public boolean isEmpty() { return count == 0; }
+        @Override public boolean add(Integer value) { return addInt(value); }
+        @Override public boolean contains(Object o) {
+            if (!(o instanceof Integer v)) return false;
+            int id = v;
+            if (id < 0) return false;
+            if (fixedBits != null) {
+                int word = id >>> 6;
+                return word < fixedBits.length && (fixedBits[word] & (1L << (id & 63))) != 0L;
+            }
+            return dynamicBits.get(id);
+        }
+        @Override public void clear() { clearFast(); }
+        @Override public Iterator<Integer> iterator() {
+            return new Iterator<>() {
+                int idx;
+                @Override public boolean hasNext() { return idx < count; }
+                @Override public Integer next() {
+                    if (idx >= count) throw new NoSuchElementException();
+                    return list[idx++];
+                }
+            };
+        }
+    }
+
+    private static long wallKey(int coordinate, int level, int axis) {
+        return ((long) coordinate << 24) | ((level & 0xFFFFFL) << 4) | ((axis & 7L) + 1L);
+    }
+
+    private static int wallTableGet(long key) {
+        int slot = mixWall(key) & WALL_TABLE_MASK;
+        while (true) {
+            long cur = WALL_KEY_TABLE[slot];
+            if (cur == key) return WALL_VAL_TABLE[slot];
+            if (cur == 0L) return 0;
+            slot = (slot + 1) & WALL_TABLE_MASK;
+        }
+    }
+
+    private static void wallTablePut(long key, int val) {
+        int slot = mixWall(key) & WALL_TABLE_MASK;
+        while (WALL_KEY_TABLE[slot] != 0L && WALL_KEY_TABLE[slot] != key) {
+            slot = (slot + 1) & WALL_TABLE_MASK;
+        }
+        WALL_KEY_TABLE[slot] = key;
+        WALL_VAL_TABLE[slot] = val;
+    }
+
+    private static void wallTableRemove(long key) {
+        int slot = mixWall(key) & WALL_TABLE_MASK;
+        while (true) {
+            long cur = WALL_KEY_TABLE[slot];
+            if (cur == 0L) return;
+            if (cur == key) break;
+            slot = (slot + 1) & WALL_TABLE_MASK;
+        }
+        // Backward-shift deletion preserves linear-probing invariants with zero tombstones.
+        int empty = slot;
+        while (true) {
+            slot = (slot + 1) & WALL_TABLE_MASK;
+            long k = WALL_KEY_TABLE[slot];
+            if (k == 0L) { WALL_KEY_TABLE[empty] = 0L; WALL_VAL_TABLE[empty] = 0; return; }
+            int ideal = mixWall(k) & WALL_TABLE_MASK;
+            if (((slot - ideal) & WALL_TABLE_MASK) >= ((slot - empty) & WALL_TABLE_MASK)) {
+                WALL_KEY_TABLE[empty] = k;
+                WALL_VAL_TABLE[empty] = WALL_VAL_TABLE[slot];
+                empty = slot;
+            }
+        }
+    }
+
+    private static int mixWall(long z) {
+        z ^= z >>> 33;
+        z *= 0xff51afd7ed558ccdL;
+        z ^= z >>> 33;
+        return (int) z;
+    }
+
+    private static Surface surfaceFor(int fbo) {
+        if (fbo <= 0) return null;
+        if (fbo == lastSurfaceFbo) return lastSurface;
+        Surface s = SURFACES.get(fbo);
+        if (s != null) { lastSurfaceFbo = fbo; lastSurface = s; }
+        return s;
+    }
+
+    private static Surface chunkFor(int id) {
+        if (id <= 0) return null;
+        if (id == lastChunkId) return lastChunkSurface;
+        Surface s = CHUNKS.get(id);
+        if (s != null) { lastChunkId = id; lastChunkSurface = s; }
+        return s;
+    }
 
     /** Native room/roof lighting is already present; walls use their visible owner-square side. */
     public static boolean receivesSun(zombie.iso.IsoObject object) {
@@ -61,14 +236,20 @@ public final class NativeGround {
     private static long frame;
     private static final int[] DRAW_BUFFERS=new int[SLOT+1];
     private static final int[][] RELIGHT_STATE=new int[3][8];
+    private static final float[] CLEAR_ZERO={0f,0f,0f,0f};
+    private static int lastTagProgram;
+    private static int[] lastTagLocations;
+    private static Thread queueThread;
+    private static boolean queuedSuppressed;
+    private static int queuedSourceDepth;
     private static final class Surface {
         int texture, occlusion, floorMoments, relight, validity, width, height, color;
         int minFilter=GL11.GL_NEAREST, magFilter=GL11.GL_NEAREST;
         boolean relightAttached, relightWriting, relightUsable, floorAttached, floorWriting, captureWriting;
         boolean occlusionReset, floorReset, relightReset, groundSubmitted;
         long frame;
-        final Set<Integer> walls=new HashSet<>();
-        final Set<Integer> sources=new HashSet<>();
+        final IntBitSet walls = new IntBitSet(16, WALL_OWNERS);
+        final IntBitSet sources = new IntBitSet(32, 0);
     }
     private static final class Command extends TextureDraw.GenericDrawer {
         final int operation;
@@ -87,6 +268,8 @@ public final class NativeGround {
             else if(world) {
                 if(operation==8)sourceBegin(source);
                 else if(operation==9)sourceEnd();
+                else if(operation==10)wallBegin(wallX,wallY,(int)level,wallAxis);
+                else if(operation==11)wallEnd();
                 else if(operation==4) setWall(true);
                 else if(operation==7) {
                     // No native draw occurs before the plane has been resolved.
@@ -100,7 +283,7 @@ public final class NativeGround {
     }
     private static final Command BEGIN=new Command(0), FLOOR=new Command(1), OBJECT=new Command(2), END=new Command(3);
     private static final Command WALL=new Command(4);
-    private static final Command BEGIN_GRASS=new Command(5), SOURCE_END=new Command(9);
+    private static final Command BEGIN_GRASS=new Command(5), SOURCE_END=new Command(9), WALL_END=new Command(11);
     private static final Command[] FLOORS=floors();
     private static Command[] floors() {
         Command[] values=new Command[64];
@@ -114,33 +297,99 @@ public final class NativeGround {
                 ? FLOORS[index]:new Command(6,level);
     }
 
-    public static void queueBegin() { queue(BEGIN); }
-    public static void queueBegin(boolean mask) { queue(mask?BEGIN_GRASS:BEGIN); }
-    public static void queueEnd() { queue(END); }
-    public static void queueFloor(boolean value) { queue(value ? FLOOR : OBJECT); }
+    public static void queueBegin() { queueBegin(false); }
+    public static void queueBegin(boolean mask) {
+        queueThread=Thread.currentThread();queuedSuppressed=false;queuedSourceDepth=0;
+        queue(mask?BEGIN_GRASS:BEGIN);
+    }
+    public static void queueEnd() {
+        queuedSuppressed=false;queuedSourceDepth=0;queueThread=null;
+        queue(END);
+    }
+    public static void queueFloor(boolean value) {
+        if(Thread.currentThread()==queueThread)queuedSuppressed=value;
+        queue(value ? FLOOR : OBJECT);
+    }
     /** Native accumulated snow is a floor overlay, not an anonymous model. */
-    public static void queueFloor(float level) { queue(floorCommand(level)); }
+    public static void queueFloor(float level) {
+        if(Thread.currentThread()==queueThread)queuedSuppressed=true;
+        queue(floorCommand(level));
+    }
     /** Immutable metadata follows the exact native floor draw, including render-square overrides. */
     public static void queueFloor(zombie.iso.IsoObject object) {
         var square=object.getRenderSquare();
+        if(Thread.currentThread()==queueThread)queuedSuppressed=square!=null;
         queue(square==null ? OBJECT : floorCommand(square.z));
     }
-    public static void queueWall(boolean value) { queue(value ? WALL : OBJECT); }
-    public static void queueSource(NativeSource source) {queue(new Command(source));}
-    public static void queueSourceEnd() {queue(SOURCE_END);}
+    public static void queueWall(boolean value) {
+        if(Thread.currentThread()==queueThread)queuedSuppressed=value;
+        queue(value ? WALL : OBJECT);
+    }
+    public static void queueSource(NativeSource source) {
+        if(Thread.currentThread()==queueThread)queuedSourceDepth++;
+        queue(new Command(source));
+    }
+    public static void queueSourceEnd() {
+        if(Thread.currentThread()==queueThread && queuedSourceDepth>0)queuedSourceDepth--;
+        queue(SOURCE_END);
+    }
+    public static boolean suppressingSource() {
+        return queuedSuppressed && queuedSourceDepth==0 && Thread.currentThread()==queueThread;
+    }
     public static void sourceBegin(NativeSource source) {
-        SOURCE_STACK.push(sourceOwner);
+        if (sourceStackSize == sourceStack.length) sourceStack = Arrays.copyOf(sourceStack, sourceStack.length * 2);
+        sourceStack[sourceStackSize++] = sourceOwner;
         sourceOwner=source==null || floor || wallOwner!=0?0:retainSource(source);
         program(GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM));
     }
     public static void sourceEnd() {
-        sourceOwner=SOURCE_STACK.isEmpty()?0:SOURCE_STACK.pop();
+        sourceOwner=sourceStackSize==0?0:sourceStack[--sourceStackSize];
         program(GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM));
+    }
+    public static void wallBegin(int x,int y,int z,int axis) {
+        if (wallStackSize == wallStack.length) wallStack = Arrays.copyOf(wallStack, wallStack.length * 2);
+        wallStack[wallStackSize++] = wallOwner;
+        floor=false;occluder=true;
+        wallOwner=retainWall(x,y,z,axis);
+        program(GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM));
+    }
+    public static void wallEnd() {
+        wallOwner=wallStackSize==0?0:wallStack[--wallStackSize];
+        program(GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM));
+    }
+    /** Routes flat wall overlays/graffiti/slices to their wall plane; other sprites keep NativeSource. */
+    public static int queueSprite(zombie.iso.sprite.IsoSprite sprite,Object instance,zombie.iso.IsoObject object,
+                                  float x,float y,float z,zombie.iso.IsoDirections direction,Object shaper) {
+        if(!IsometricBridge.nativeGroundActive() || IsometricBridge.capturing()
+                || IsometricBridge.rendering() || suppressingSource()) return 0;
+        int wallAxis=NativeSource.wallPlaneAxis(sprite,object,direction,shaper);
+        if(wallAxis!=0) {
+            var square=object==null?null:object.getRenderSquare();
+            int wx=square!=null?square.x:(int)Math.floor(x);
+            int wy=square!=null?square.y:(int)Math.floor(y);
+            int wz=square!=null?square.z:(int)Math.floor(z);
+            if(Thread.currentThread()==queueThread)queuedSourceDepth++;
+            queue(new Command(10,wz,wx,wy,wallAxis));
+            return 2;
+        }
+        queueSource(NativeSource.sprite(sprite,instance,object,x,y,z,direction));
+        return 1;
+    }
+    public static void queueSpriteEnd(int token) {
+        if(token==2) {
+            if(Thread.currentThread()==queueThread && queuedSourceDepth>0)queuedSourceDepth--;
+            queue(WALL_END);
+        } else if(token==1) {
+            queueSourceEnd();
+        }
     }
     /** The cutaway renderer often passes null direction; its actual shaper selects the face. */
     public static void queueWall(zombie.iso.IsoObject object,zombie.iso.IsoDirections direction,Object shaper) {
-        int axis=shaper instanceof zombie.iso.sprite.shapers.WallShaperW?1
-                :shaper instanceof zombie.iso.sprite.shapers.WallShaperN?2
+        if(Thread.currentThread()==queueThread)queuedSuppressed=true;
+        int axis=shaper instanceof zombie.iso.sprite.shapers.WallShaperW
+                || shaper instanceof zombie.iso.sprite.shapers.WallShaperSliceW?1
+                :shaper instanceof zombie.iso.sprite.shapers.WallShaperN
+                || shaper instanceof zombie.iso.sprite.shapers.WallShaperSliceN?2
                 :direction==zombie.iso.IsoDirections.W?1:direction==zombie.iso.IsoDirections.N?2:0;
         var square=object.getRenderSquare();
         queue(axis==0 || square==null ? WALL : new Command(7,square.z,square.x,square.y,axis));
@@ -148,34 +397,46 @@ public final class NativeGround {
     public static void setFloor(boolean value) { floor=value; occluder=!value;wallOwner=0; program(GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM)); }
     public static void setWall(boolean value) { floor=false; occluder=true;wallOwner=1; program(GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM)); }
     private static int retainWall(int x,int y,int z,int axis) {
-        Surface surface=SURFACES.get(GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING));
+        Surface surface=surfaceFor(GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING));
         if(surface==null)return 1;
         // Adjacent wall tiles on the same physical plane share an ID, so native
         // zoom filtering cannot turn their common edge into an unshadowed seam.
-        WallPlane key=new WallPlane(axis==1?x:y,z,axis);
-        Integer id=WALL_KEYS.get(key);
-        if(id==null) {
+        long key=wallKey(axis==1?x:y,z,axis);
+        int id=wallTableGet(key);
+        if(id==0) {
             if(WALL_FREE.isEmpty() && nextWall>=WALL_OWNERS)return 1; // known wall, unknown plane
             id=WALL_FREE.isEmpty()?nextWall++:WALL_FREE.removeFirst();
-            WALL_KEYS.put(key,id);WALL_PLANES[id]=key;
+            wallTablePut(key,id);WALL_PLANES[id]=key;
             int at=id*4;WALL_DATA[at]=axis==1?x:0;WALL_DATA[at+1]=axis==2?y:0;
             WALL_DATA[at+2]=z;WALL_DATA[at+3]=axis;OWNER_REVISIONS[0]=++wallRevision;
         }
-        if(surface.walls.add(id))WALL_REFS[id]++;
+        if(surface.walls.addInt(id))WALL_REFS[id]++;
         return id;
     }
     private static void releaseWalls(Surface surface) {
-        for(int id:surface.walls)if(--WALL_REFS[id]==0) {
-            WALL_KEYS.remove(WALL_PLANES[id]);WALL_PLANES[id]=null;
-            java.util.Arrays.fill(WALL_DATA,id*4,id*4+4,0f);WALL_FREE.add(id);OWNER_REVISIONS[0]=++wallRevision;
+        if(surface.walls.count!=0) {
+            int[] list=surface.walls.list;
+            for(int i=0,n=surface.walls.count;i<n;i++) {
+                int id=list[i];
+                if(--WALL_REFS[id]==0) {
+                    wallTableRemove(WALL_PLANES[id]);WALL_PLANES[id]=0L;
+                    Arrays.fill(WALL_DATA,id*4,id*4+4,0f);WALL_FREE.addLast(id);OWNER_REVISIONS[0]=++wallRevision;
+                }
+            }
+            surface.walls.clearFast();
         }
-        surface.walls.clear();
-        for(int id:surface.sources)if(--SOURCE_REFS[id]==0) {
-            // Negative entries retire after the current world pass. Cached
-            // native draws can still name this ID before its source is redrawn.
-            SOURCE_FREE.add(-id);sourcesPending=true;
+        if(surface.sources.count!=0) {
+            int[] list=surface.sources.list;
+            for(int i=0,n=surface.sources.count;i<n;i++) {
+                int id=list[i];
+                if(--SOURCE_REFS[id]==0) {
+                    // Negative entries retire after the current world pass. Cached
+                    // native draws can still name this ID before its source is redrawn.
+                    SOURCE_FREE.addLast(-id);sourcesPending=true;
+                }
+            }
+            surface.sources.clearFast();
         }
-        surface.sources.clear();
     }
     private static void collectSources() {
         // Positive entries are already reusable. Rotating them every frame
@@ -185,8 +446,9 @@ public final class NativeGround {
         sourcesPending=false;
         int count=SOURCE_FREE.size();
         for(int i=0;i<count;i++) {
-            int queued=SOURCE_FREE.removeFirst();
-            if(queued>=0) { SOURCE_FREE.addLast(queued);continue; }
+            Integer box=SOURCE_FREE.removeFirst();
+            int queued=box;
+            if(queued>=0) { SOURCE_FREE.addLast(box);continue; }
             int id=-queued;
             if(SOURCE_REFS[id]!=0 || SOURCE_NAMES[id]==null)continue;
             SOURCE_KEYS.remove(SOURCE_NAMES[id]);SOURCE_NAMES[id]=null;
@@ -209,10 +471,11 @@ public final class NativeGround {
         for(int plane=0;plane<3;plane++)OWNER_REVISIONS[1+(id>>10)+plane*64]=revision;
     }
     private static int retainSource(NativeSource source) {
-        Surface surface=SURFACES.get(GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING));
+        Surface surface=surfaceFor(GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING));
         if(surface==null)return 0;
-        Integer id=SOURCE_KEYS.get(source.key);
-        if(id==null) {
+        Integer boxed=SOURCE_KEYS.get(source.key);
+        int id;
+        if(boxed==null) {
             boolean reusable=!SOURCE_FREE.isEmpty() && SOURCE_FREE.peekFirst()>0;
             if(!reusable && nextSource>=SOURCE_OWNERS)return 0;
             id=reusable?SOURCE_FREE.removeFirst():nextSource++;
@@ -224,8 +487,10 @@ public final class NativeGround {
             }
             SOURCE_DATA[(SOURCE_OWNERS+id)*4+3]=source.owner[0];SOURCE_DATA[(2*SOURCE_OWNERS+id)*4+3]=source.owner[1];
             sourceRevision(id);
+        } else {
+            id=boxed;
         }
-        if(surface.sources.add(id))SOURCE_REFS[id]++;
+        if(surface.sources.addInt(id))SOURCE_REFS[id]++;
         return id;
     }
     private static void queue(Command drawer) {
@@ -235,10 +500,11 @@ public final class NativeGround {
     public static void begin() { begin(false); }
     public static void begin(boolean mask) {
         unit=GL11.glGetInteger(GL20.GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS)-1;
-        world=true; floor=false; floorLevel=0; wallOwner=0;sourceOwner=0;SOURCE_STACK.clear();occluder=true; grassMask=mask;
+        world=true; floor=false; floorLevel=0; wallOwner=0;wallStackSize=0;sourceOwner=0;sourceStackSize=0;occluder=true; grassMask=mask;
         samplingSource=null; samplingProgram=0;
         frame++;
         TAGS.clear();
+        lastTagProgram=0; lastTagLocations=null;
         chunkProgram = 0;
         for(int i=0;i<3;i++) {
             int slot=FLOOR_SLOT+i;int[] state=RELIGHT_STATE[i];
@@ -299,7 +565,7 @@ public final class NativeGround {
             GL40.glBlendEquationSeparatei(slot,state[5],state[6]);
             GL30.glColorMaski(slot,(state[7]&1)!=0,(state[7]&2)!=0,(state[7]&4)!=0,(state[7]&8)!=0);
         }
-        world=false; floor=false; grassMask=false; output=null;sourceOwner=0;SOURCE_STACK.clear();
+        world=false; floor=false; grassMask=false; output=null;wallOwner=0;wallStackSize=0;sourceOwner=0;sourceStackSize=0;
         samplingSource=null;
         collectSources();
     }
@@ -319,13 +585,16 @@ public final class NativeGround {
         Surface surface=attach(clear);
         if (surface==null) return;
         surface.frame=frame;
-        Object depth=GameAccess.field(chunk.getClass().getName(), "depth", chunk);
-        int id=((Number)GameAccess.call("zombie.core.textures.Texture", "getID", depth)).intValue();
+        Object depth=chunk instanceof zombie.iso.fboRenderChunk.FBORenderChunk fc ? fc.depth
+                : GameAccess.field(chunk.getClass().getName(), "depth", chunk);
+        int id=depth instanceof zombie.core.textures.Texture t ? t.getID()
+                : ((Number)GameAccess.call("zombie.core.textures.Texture", "getID", depth)).intValue();
         CHUNKS.put(id,surface);
+        lastChunkId=id; lastChunkSurface=surface;
     }
     public static void chunkEnd() {
         if (!world) return;
-        Surface surface=SURFACES.get(GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING));
+        Surface surface=surfaceFor(GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING));
         if (surface!=null) {
             buffers(surface,false);
             int active=GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
@@ -348,7 +617,7 @@ public final class NativeGround {
         if (!world) return;
         int framebuffer=GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         if(framebuffer!=outputFramebuffer) {
-            Surface destination=SURFACES.get(framebuffer);
+            Surface destination=surfaceFor(framebuffer);
             if(destination==null || destination.frame!=frame) {
                 destination=attach(true);
                 if(destination!=null) {
@@ -357,22 +626,36 @@ public final class NativeGround {
                     if(type==GL11.GL_TEXTURE) {
                         int target=GL30.glGetFramebufferAttachmentParameteri(GL30.GL_DRAW_FRAMEBUFFER,GL30.GL_DEPTH_ATTACHMENT,GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
                         CHUNKS.put(target,destination);
+                        lastChunkId=target; lastChunkSurface=destination;
                     }
                 }
             }
         }
-        Object depth=GameAccess.field("zombie.core.textures.TextureDraw", "tex1", draw);
-        int id=depth==null ? 0 : ((Number)GameAccess.call("zombie.core.textures.Texture", "getID", depth)).intValue();
-        Surface surface=CHUNKS.get(id);
-        Surface destination=SURFACES.get(framebuffer);
-        if(surface!=null && destination!=null && surface!=destination) {
-            for(int owner:surface.walls)if(destination.walls.add(owner))WALL_REFS[owner]++;
-            for(int owner:surface.sources)if(destination.sources.add(owner))SOURCE_REFS[owner]++;
+        Object depth=draw instanceof TextureDraw td ? td.tex1
+                : GameAccess.field("zombie.core.textures.TextureDraw", "tex1", draw);
+        int id=depth==null ? 0 : depth instanceof zombie.core.textures.Texture t ? t.getID()
+                : ((Number)GameAccess.call("zombie.core.textures.Texture", "getID", depth)).intValue();
+        Surface surface=id<=0 ? null : chunkFor(id);
+        if(surface!=null) {
+            Surface destination=framebuffer==outputFramebuffer ? output : surfaceFor(framebuffer);
+            if(destination!=null && surface!=destination) {
+                int[] wlist=surface.walls.list;
+                for(int i=0,n=surface.walls.count;i<n;i++) {
+                    int owner=wlist[i];
+                    if(destination.walls.addInt(owner))WALL_REFS[owner]++;
+                }
+                int[] slist=surface.sources.list;
+                for(int i=0,n=surface.sources.count;i<n;i++) {
+                    int owner=slist[i];
+                    if(destination.sources.addInt(owner))SOURCE_REFS[owner]++;
+                }
+            }
         }
         int program=GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
         samplingSource=null; samplingProgram=program;
         if (program == 0) return;
-        if (program != chunkProgram) {
+        boolean changedProgram = program != chunkProgram;
+        if (changedProgram) {
             groundLocation=GL20.glGetUniformLocation(program,"vpIsoGroundTexture");
             if (groundLocation < 0) { chunkProgram=0; return; }
             diffuseLocation=GL20.glGetUniformLocation(program,"DIFFUSE");
@@ -388,21 +671,21 @@ public final class NativeGround {
         GL13.glActiveTexture(GL13.GL_TEXTURE0+unit);
         GL33.glBindSampler(unit,0);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D,surface==null?0:surface.texture);
-        GL20.glUniform1i(groundLocation,unit);
+        if (changedProgram) GL20.glUniform1i(groundLocation,unit);
         if(grassMask) {
             GL13.glActiveTexture(GL13.GL_TEXTURE0+unit-1);
             GL33.glBindSampler(unit-1,0);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D,surface==null?0:surface.occlusion);
-            if(maskLocation>=0)GL20.glUniform1i(maskLocation,unit-1);
+            if(changedProgram && maskLocation>=0)GL20.glUniform1i(maskLocation,unit-1);
             GL13.glActiveTexture(GL13.GL_TEXTURE0+unit-2);GL33.glBindSampler(unit-2,0);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D,surface==null?0:surface.floorMoments);
-            if(floorLocation>=0)GL20.glUniform1i(floorLocation,unit-2);
+            if(changedProgram && floorLocation>=0)GL20.glUniform1i(floorLocation,unit-2);
         }
         GL13.glActiveTexture(active);
     }
     public static void program(int program) {
         if(!world)return;
-        Surface surface=SURFACES.get(GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING));
+        Surface surface=surfaceFor(GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING));
         applyProgram(program,surface,false,-1);
     }
     private static void applyProgram(int program,Surface surface,boolean blend,int srcRGB) {
@@ -410,12 +693,22 @@ public final class NativeGround {
             if(surface!=null){surface.captureWriting=false;surface.floorWriting=false;surface.relightWriting=false;buffers(surface,true);}
             return;
         }
-        int[] locations=TAGS.computeIfAbsent(program,p->new int[]{GL20.glGetUniformLocation(p,"vpIsoGroundTag"),
-                GL20.glGetUniformLocation(p,"vpIsoGrassOccluder"),GL20.glGetUniformLocation(p,"vpIsoGrassMaskOn"),
-                GL20.glGetUniformLocation(p,"vpIsoFloorLevel"),GL20.glGetUniformLocation(p,"vpIsoMetadataStraight"),
-                GL20.glGetUniformLocation(p,"vpIsoRelightWrite"),GL20.glGetUniformLocation(p,"vpIsoWallOwner"),
-                GL20.glGetUniformLocation(p,"vpIsoSourceOwner"),GL20.glGetUniformLocation(p,"vpIsoFloorWrite"),
-                0,0,0,0,0,0,0,0,0,0});
+        int[] locations;
+        if(program==lastTagProgram && lastTagLocations!=null) {
+            locations=lastTagLocations;
+        } else {
+            locations=TAGS.get(program);
+            if(locations==null) {
+                locations=new int[]{GL20.glGetUniformLocation(program,"vpIsoGroundTag"),
+                        GL20.glGetUniformLocation(program,"vpIsoGrassOccluder"),GL20.glGetUniformLocation(program,"vpIsoGrassMaskOn"),
+                        GL20.glGetUniformLocation(program,"vpIsoFloorLevel"),GL20.glGetUniformLocation(program,"vpIsoMetadataStraight"),
+                        GL20.glGetUniformLocation(program,"vpIsoRelightWrite"),GL20.glGetUniformLocation(program,"vpIsoWallOwner"),
+                        GL20.glGetUniformLocation(program,"vpIsoSourceOwner"),GL20.glGetUniformLocation(program,"vpIsoFloorWrite"),
+                        0,0,0,0,0,0,0,0,0,0};
+                TAGS.put(program,locations);
+            }
+            lastTagProgram=program;lastTagLocations=locations;
+        }
         // These values belong only to our auxiliary outputs. Keep native blend,
         // framebuffer and draw-buffer reads live; cache no original draw state.
         int initialized=locations[18];
@@ -458,7 +751,7 @@ public final class NativeGround {
         int current=GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
         // Uniforms and auxiliary outputs observe the same native draw. Neither
         // applyProgram nor syncSampling changes the framebuffer or blend state.
-        Surface surface=SURFACES.get(GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING));
+        Surface surface=surfaceFor(GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING));
         boolean blend=surface!=null && GL30.glIsEnabledi(GL11.GL_BLEND,0);
         int srcRGB=surface==null ? -1 : GL30.glGetIntegeri(GL14.GL_BLEND_SRC_RGB,0);
         applyProgram(current,surface,blend,srcRGB);
@@ -469,8 +762,8 @@ public final class NativeGround {
             // switches its framebuffer. The destination that stores the IDs
             // must retain them, independently of the command's initial target.
             if(surface.captureWriting) {
-                if(!floor && wallOwner==0 && sourceOwner>=2 && surface.sources.add(sourceOwner))SOURCE_REFS[sourceOwner]++;
-                if(wallOwner>=2 && surface.walls.add(wallOwner))WALL_REFS[wallOwner]++;
+                if(!floor && wallOwner==0 && sourceOwner>=2 && surface.sources.addInt(sourceOwner))SOURCE_REFS[sourceOwner]++;
+                if(wallOwner>=2 && surface.walls.addInt(wallOwner))WALL_REFS[wallOwner]++;
             }
             // An unknown foreground shader cannot erase captured floor validity.
             // Fall back for this frame instead of relighting through its artwork.
@@ -526,9 +819,11 @@ public final class NativeGround {
                 (Runnable)()->release(id));
     }
     public static void release(int framebuffer) {
+        if(lastSurfaceFbo==framebuffer) { lastSurfaceFbo=-1; lastSurface=null; }
         Surface surface=SURFACES.remove(framebuffer);
         if(surface==null) return;
         if(samplingSource==surface)samplingSource=null;
+        if(lastChunkSurface==surface) { lastChunkId=-1; lastChunkSurface=null; }
         CHUNKS.values().removeIf(value->value==surface);
         releaseWalls(surface);
         if(!world)collectSources();
@@ -553,6 +848,7 @@ public final class NativeGround {
                 h=GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D,0,GL11.GL_TEXTURE_HEIGHT);
             } else return null;
             Surface surface=SURFACES.computeIfAbsent(fbo,k->new Surface());
+            lastSurfaceFbo=fbo; lastSurface=surface;
             if(surface.texture==0 || surface.width!=w || surface.height!=h) {
                 if(surface.texture!=0) GL11.glDeleteTextures(surface.texture);
                 if(surface.occlusion!=0) GL11.glDeleteTextures(surface.occlusion);GL11.glDeleteTextures(surface.floorMoments);
@@ -639,20 +935,20 @@ public final class NativeGround {
                 boolean scissor=GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
                 GL11.glDisable(GL11.GL_SCISSOR_TEST);
                 GL30.glColorMaski(SLOT,true,true,true,true);
-                GL30.glClearBufferfv(GL11.GL_COLOR,SLOT,new float[]{0,0,0,0});
+                GL30.glClearBufferfv(GL11.GL_COLOR,SLOT,CLEAR_ZERO);
                 if(grassMask) {
                     GL30.glColorMaski(OCCLUSION,true,true,true,true);
-                    GL30.glClearBufferfv(GL11.GL_COLOR,OCCLUSION,new float[]{0,0,0,0});
+                    GL30.glClearBufferfv(GL11.GL_COLOR,OCCLUSION,CLEAR_ZERO);
                     surface.occlusionReset=false;
                 }
                 if(surface.floorAttached) {
                     GL30.glColorMaski(FLOOR_SLOT,true,true,true,true);
-                    GL30.glClearBufferfv(GL11.GL_COLOR,FLOOR_SLOT,new float[]{0,0,0,0});
+                    GL30.glClearBufferfv(GL11.GL_COLOR,FLOOR_SLOT,CLEAR_ZERO);
                     surface.floorReset=false;
                 }
                 if(surface.relightAttached)for(int slot=VALIDITY;slot<=RELIGHT;slot++) {
                     GL30.glColorMaski(slot,true,true,true,true);
-                    GL30.glClearBufferfv(GL11.GL_COLOR,slot,new float[]{0,0,0,0});
+                    GL30.glClearBufferfv(GL11.GL_COLOR,slot,CLEAR_ZERO);
                     surface.relightReset=false;
                 }
                 if(scissor) GL11.glEnable(GL11.GL_SCISSOR_TEST);
@@ -664,7 +960,7 @@ public final class NativeGround {
                 GL11.glDisable(GL11.GL_SCISSOR_TEST);
                 for(int slot=VALIDITY;slot<=RELIGHT;slot++) {
                     GL30.glColorMaski(slot,true,true,true,true);
-                    GL30.glClearBufferfv(GL11.GL_COLOR,slot,new float[]{0,0,0,0});
+                    GL30.glClearBufferfv(GL11.GL_COLOR,slot,CLEAR_ZERO);
                 }
                 if(scissor)GL11.glEnable(GL11.GL_SCISSOR_TEST);
                 surface.relightReset=false;

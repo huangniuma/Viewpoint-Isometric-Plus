@@ -1,3 +1,23 @@
+# 0.3.5
+
+## 中文
+
+- **经典等距阴影层级与 VP 着色器对齐**：修复 `Vivid`、`Somber` 等非线性画风在阴影强度低于 1.0 时墙面与地面阴影深浅断层；修复墙面涂鸦、污渍、墙体切片与附墙装饰丢失墙面归属导致的 3D 方块印痕与阴影断裂，为无 3D 模型的附墙 2D 物件提供贴墙接影；消除墙脚亮缝与人物/管线/梯子压墙边缘亮边，修复多层楼板墙压地板解码顺序。
+- **兼容性优化**：放行自定义 Viewpoint 光影包（含派生包及异常包安全回退）；支持同时开启 SSR 反射与 Minecraft/Iris 光影包，不再误判拦截或黑屏；支持未固定哈希的 Viewpoint 同版本热更新 ABI 校验；保留鸣朝等角色包的模型与玻璃着色器兼容。
+- **两轮零回归性能优化**：优化地表墙体与物件所有权维护（原生表与位集合）、经典积雪与水面纹理增量上传、树木绘制与采集去反射，以及 3D 可见性裁剪、物件渐隐与轻量化阴影热路径。
+- 保留 0.3.4 的全部功能与可选 PZO 支持；经典模式下若希望梯子、垃圾桶、家具等小物件也投射阴影，可在阴影设置中关闭「轻量化动态阴影」。
+
+两个组件请一起更新，按原来的组合启用。只想要经典光影可单开「Viewpoint 等距增强」。两个都启用时，组件之间无需指定先后顺序。完全退出并重启游戏，按 Delete → 选项 → Viewpoint 等距增强。原有偏好会保留。
+
+## English
+
+- **Classic isometric shadow layering & shader consistency**: Fixed floor-to-wall shadow darkness cliffs under non-linear packs (`Vivid`, `Somber`) when shadow strength is below 1.0; kept wall graffiti, grime, wall slices, and flat wall overlays on the exact wall plane (eliminating misplaced 3D box stamps and broken shadows across graffiti) and added wall-hugging receiver bounds for 2D wall-mounted props without 3D models; eliminated bright wall-base gaps and foreground-over-wall edge halos, and fixed multi-storey wall-over-floor decoding.
+- **Broader compatibility**: Supports custom Viewpoint shader packs (with safe fallback on incompatible custom packs), coexists cleanly with SSR reflections and Minecraft/Iris shader packs without blocking or black-screen conflicts, adds structural ABI verification for unpinned Viewpoint hotfixes, and preserves model/glass shader compatibility with character packs.
+- **Performance optimizations**: Reduced CPU allocations and GPU upload bandwidth across native ground wall/source tracking, incremental snow/water texture updates, tree rendering, 3D visibility culling, object fading, and lightweight shadow baking with zero visual regressions.
+- Retains all 0.3.4 features and optional PZO support. To let ladders, dumpsters, and furniture cast shadows in classic view, turn off Lightweight dynamic shadows under Shadows.
+
+Update both modules together and keep your preferred combination enabled. For classic effects alone, enable Viewpoint Isometric Plus. If you enable both modules, either order works. Restart the game completely, then press Delete → Options → Viewpoint Isometric Plus. Your preferences carry over.
+
 # 0.3.4
 
 ## 中文

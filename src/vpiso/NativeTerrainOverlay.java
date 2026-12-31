@@ -14,13 +14,15 @@ abstract class NativeTerrainOverlay {
     private static final Class<?>[] MODEL={SceneData.class,long.class,float.class,float.class,float.class,float.class};
     static final int BASE_UNIT=143;
     final FrameContext context=new FrameContext();
+    private final Matrix4f identityView=new Matrix4f();
     final int[] viewport=new int[4];
+    private Bindings cachedBindings;
     int color,ground,occlusion,width,height,nativeDepth;
     boolean masked;
     private long previousDraw;
 
     final boolean ready() {
-        if (!IsometricShaders.supports(ShaderPacks.active().pack.id)) return false;
+        if (!IsometricShaders.supports(ShaderPacks.active().pack)) return false;
         WorldRenderer.prepare(Long.MAX_VALUE);
         if (!(Boolean)GameAccess.field("viewpoint.render.WorldRenderer","ready",null)) return false;
         GameAccess.staticCall("viewpoint.render.PackLinks","follow");
@@ -70,7 +72,7 @@ abstract class NativeTerrainOverlay {
         context.scene=frame.scene;context.pipeline=ShaderPacks.active().pipeline;
         context.width=context.outputWidth=width;context.height=context.outputHeight=height;
         context.halfWidth=(width+1)/2;context.halfHeight=(height+1)/2;
-        context.view=new Matrix4f();context.eyeX=0;context.eyeY=1.5f;context.eyeZ=0;
+        context.view=identityView.identity();context.eyeX=0;context.eyeY=1.5f;context.eyeZ=0;
         context.viewProjection.set(NativeSurfaces.projection(receiver));
         context.invViewProjection.set(context.viewProjection).invert();
         context.jitteredProjection.set(context.viewProjection);
@@ -103,37 +105,50 @@ abstract class NativeTerrainOverlay {
         GL13.glActiveTexture(GL13.GL_TEXTURE0+BASE_UNIT);GL11.glBindTexture(GL11.GL_TEXTURE_2D,color);GL33.glBindSampler(BASE_UNIT,0);
     }
 
+    final Bindings saveBindings(int[] units, int slots, boolean extended) {
+        if (cachedBindings == null) cachedBindings = new Bindings(units, slots, extended);
+        else cachedBindings.capture();
+        return cachedBindings;
+    }
+
     /** One snapshot per draw. Snow also uses array, 3D and buffer textures. */
     static final class Bindings {
         private static final int[] IMAGE_KEYS={GL42.GL_IMAGE_BINDING_NAME,GL42.GL_IMAGE_BINDING_LEVEL,GL42.GL_IMAGE_BINDING_LAYERED,
                 GL42.GL_IMAGE_BINDING_LAYER,GL42.GL_IMAGE_BINDING_ACCESS,GL42.GL_IMAGE_BINDING_FORMAT};
-        final int draw=GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING),read=GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        private final int active=GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+        int draw, read;
+        private int active;
         private final int[] units,textures,samplers,storage,image=new int[IMAGE_KEYS.length];
         private final long[] start,size;
-        private final int stride,ssbo,indirect,copyRead,copyWrite;
+        private final int stride;
+        private int ssbo,indirect,copyRead,copyWrite;
         final int[] buffers;
-        final boolean cull;
+        boolean cull;
 
         Bindings(int[] units,int slots,boolean extended) {
             this.units=units;stride=extended?4:1;
             textures=new int[units.length*stride];samplers=new int[units.length];
+            buffers=new int[Math.min(8,GL11.glGetInteger(GL20.GL_MAX_DRAW_BUFFERS))];
+            storage=new int[slots];start=new long[slots];size=new long[slots];
+            capture();
+        }
+
+        void capture() {
+            draw=GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);read=GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+            active=GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
             for(int i=0;i<units.length;i++) {
                 GL13.glActiveTexture(GL13.GL_TEXTURE0+units[i]);
                 int p=i*stride;
                 textures[p]=GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-                if(extended) {
+                if(stride==4) {
                     textures[p+1]=GL11.glGetInteger(GL30.GL_TEXTURE_BINDING_2D_ARRAY);
                     textures[p+2]=GL11.glGetInteger(GL12.GL_TEXTURE_BINDING_3D);
                     textures[p+3]=GL11.glGetInteger(GL31.GL_TEXTURE_BINDING_BUFFER);
                 }
                 samplers[i]=GL30.glGetIntegeri(GL33.GL_SAMPLER_BINDING,units[i]);
             }
-            buffers=new int[Math.min(8,GL11.glGetInteger(GL20.GL_MAX_DRAW_BUFFERS))];
             for(int i=0;i<buffers.length;i++)buffers[i]=GL11.glGetInteger(GL20.GL_DRAW_BUFFER0+i);
             ssbo=GL11.glGetInteger(GL43.GL_SHADER_STORAGE_BUFFER_BINDING);
-            storage=new int[slots];start=new long[slots];size=new long[slots];
-            for(int i=0;i<slots;i++) {
+            for(int i=0;i<storage.length;i++) {
                 storage[i]=GL30.glGetIntegeri(GL43.GL_SHADER_STORAGE_BUFFER_BINDING,i);
                 start[i]=GL32.glGetInteger64i(GL43.GL_SHADER_STORAGE_BUFFER_START,i);
                 size[i]=GL32.glGetInteger64i(GL43.GL_SHADER_STORAGE_BUFFER_SIZE,i);

@@ -19,10 +19,41 @@ public final class IsometricBridge {
     public static final float DISTANCE = IsoCameraMath.DISTANCE;
     public static final float NEAR = IsoCameraMath.NEAR;
     public static final float FAR = IsoCameraMath.FAR;
-    private static final ThreadLocal<Boolean> CAPTURING = ThreadLocal.withInitial(() -> false);
-    private static final ThreadLocal<Boolean> NATIVE_SHADOW_CAPTURE = ThreadLocal.withInitial(() -> false);
-    private static final ThreadLocal<Frame> RENDERING = new ThreadLocal<>();
-    private static final ThreadLocal<IsometricEffects> MODEL_EFFECTS = new ThreadLocal<>();
+    private static final class FlagLocal<T> extends ThreadLocal<T> {
+        private final java.util.concurrent.atomic.AtomicInteger active = new java.util.concurrent.atomic.AtomicInteger();
+        @SuppressWarnings("unchecked")
+        @Override protected T initialValue() { return (T) Boolean.FALSE; }
+        @Override public void set(T value) {
+            boolean prev = Boolean.TRUE.equals(super.get());
+            boolean next = Boolean.TRUE.equals(value);
+            super.set(value);
+            if (prev != next) active.addAndGet(next ? 1 : -1);
+        }
+        @Override public void remove() {
+            if (Boolean.TRUE.equals(super.get())) active.decrementAndGet();
+            super.remove();
+        }
+        boolean isSet() { return active.get() != 0 && Boolean.TRUE.equals(super.get()); }
+    }
+    private static final class RefLocal<T> extends ThreadLocal<T> {
+        private final java.util.concurrent.atomic.AtomicInteger active = new java.util.concurrent.atomic.AtomicInteger();
+        @Override public void set(T value) {
+            boolean prev = super.get() != null;
+            boolean next = value != null;
+            super.set(value);
+            if (prev != next) active.addAndGet(next ? 1 : -1);
+        }
+        @Override public void remove() {
+            if (super.get() != null) active.decrementAndGet();
+            super.remove();
+        }
+        boolean isSet() { return active.get() != 0 && super.get() != null; }
+        T fastGet() { return active.get() == 0 ? null : super.get(); }
+    }
+    private static final FlagLocal<Boolean> CAPTURING = new FlagLocal<>();
+    private static final FlagLocal<Boolean> NATIVE_SHADOW_CAPTURE = new FlagLocal<>();
+    private static final RefLocal<Frame> RENDERING = new RefLocal<>();
+    private static final RefLocal<IsometricEffects> MODEL_EFFECTS = new RefLocal<>();
     private static final ThreadLocal<Boolean> NATIVE_WATER = new ThreadLocal<>();
     private static final ThreadLocal<Object> SELF = new ThreadLocal<>();
     private static final Frame[] FRAMES = { new Frame(), new Frame(), new Frame() };
@@ -39,8 +70,13 @@ public final class IsometricBridge {
         if (drawer == null) DRAWERS[index] = drawer = new NativeOverlayDrawer(FRAMES[index]);
         return drawer;
     }
-    private static int bufferIndex(Object sprites) {
-        int index = ((Number) GameAccess.call("zombie.core.SpriteRenderer", "getMainStateIndex", sprites)).intValue();
+    private static final Class<?>[] ARGS_FRAME_CELL = { Frame.class, zombie.iso.IsoCell.class };
+    private static final Class<?>[] ARGS_FRAME_CHAR = { Frame.class, zombie.characters.IsoGameCharacter.class };
+    private static final Class<?>[] ARGS_CAPTURE_WORLD = { Frame.class, zombie.iso.IsoCell.class, zombie.characters.IsoGameCharacter.class, int.class };
+    private static final Class<?>[] ARGS_BOOL = { boolean.class };
+
+    private static int bufferIndex(zombie.core.SpriteRenderer sprites) {
+        int index = sprites.getMainStateIndex();
         if (index < 0 || index >= FRAMES.length) throw new IllegalStateException("Unexpected sprite buffer " + index);
         return index;
     }
@@ -142,10 +178,10 @@ public final class IsometricBridge {
                 captureCamX, captureCamY, captureWidth, captureHeight, x, y, z, 12f, captureYaw);
         return x * x + z * z <= captureRadius * captureRadius;
     }
-    public static boolean capturing() { return CAPTURING.get(); }
-    public static boolean nativeShadowCapture() { return Main.compatible && NATIVE_SHADOW_CAPTURE.get(); }
-    public static boolean rendering() { return RENDERING.get() != null; }
-    public static Frame renderFrame() { return RENDERING.get(); }
+    public static boolean capturing() { return CAPTURING.isSet(); }
+    public static boolean nativeShadowCapture() { return Main.compatible && NATIVE_SHADOW_CAPTURE.isSet(); }
+    public static boolean rendering() { return RENDERING.isSet(); }
+    public static Frame renderFrame() { return RENDERING.fastGet(); }
     public static void rendering(Frame frame) {
         MODEL_EFFECTS.remove();
         NATIVE_WATER.remove();
@@ -164,10 +200,10 @@ public final class IsometricBridge {
         NATIVE_WATER.set(PoolPitCompatibility.nativeWater(nativeWater));
     }
     public static boolean usesNativeWater() { return Boolean.TRUE.equals(NATIVE_WATER.get()); }
-    public static boolean modelRendering() { return MODEL_EFFECTS.get() != null; }
-    public static IsometricEffects renderEffects() { return MODEL_EFFECTS.get(); }
+    public static boolean modelRendering() { return MODEL_EFFECTS.isSet(); }
+    public static IsometricEffects renderEffects() { return MODEL_EFFECTS.fastGet(); }
     public static boolean waterRendering() {
-        IsometricEffects effects = MODEL_EFFECTS.get();
+        IsometricEffects effects = MODEL_EFFECTS.fastGet();
         return effects != null && effects.water();
     }
     public static boolean suppressWeather() { return active(); }
@@ -296,17 +332,16 @@ public final class IsometricBridge {
         try {
             if (handled) { NativeIsoState.original(); return true; }
             if (!enabled || !modelsEnabled || failed || View.enabled || !BuildPin.supported()) return NativeIsoState.original();
-            Object state = GameAccess.field("zombie.iso.IsoCamera", "frameState", null);
-            int player = ((Number) GameAccess.field("zombie.iso.IsoCamera$FrameState", "playerIndex", state)).intValue();
+            int player = zombie.iso.IsoCamera.frameState.playerIndex;
             if (player != 0 || !NativeIsoState.ready(cell, player)) return NativeIsoState.original();
-            Object character = GameAccess.staticCall("zombie.iso.IsoCamera", "getCameraCharacter");
-            if (character == null || SplitScreen.count((Object[]) GameAccess.field("zombie.characters.IsoPlayer", "players", null)) > 1) return NativeIsoState.original();
+            Object character = zombie.iso.IsoCamera.getCameraCharacter();
+            if (character == null || SplitScreen.count(zombie.characters.IsoPlayer.players) > 1) return NativeIsoState.original();
             String blocked = requestedBlockReason();
             if (blocked != null) {
                 publishedStatus = "Viewpoint Isometric Plus is waiting: " + blocked;
                 return NativeIsoState.original();
             }
-            Object sprites = GameAccess.field("zombie.core.SpriteRenderer", "instance", null);
+            zombie.core.SpriteRenderer sprites = zombie.core.SpriteRenderer.instance;
             int index = bufferIndex(sprites);
             IsoDrawer drawer = modelDrawer(index);
             drawer.effects = PoolPitCompatibility.effects(IsometricControls.effects());
@@ -330,17 +365,15 @@ public final class IsometricBridge {
                 release(FRAMES[index]);
                 throw error;
             }
-            GameAccess.call("zombie.core.SpriteRenderer", "glDepthMask", sprites, new Class<?>[] { boolean.class }, true);
-            GameAccess.call("zombie.core.SpriteRenderer", "glStencilMask", sprites, new Class<?>[] { int.class }, 255);
+            sprites.glDepthMask(true);
+            sprites.glStencilMask(255);
             NativeTreeCutaway.drawStencilMask(cell, sprites);
-            GameAccess.call("zombie.core.SpriteRenderer", "drawGeneric", sprites,
-                    new Class<?>[] { GameAccess.type("zombie.core.textures.TextureDraw$GenericDrawer") }, drawer);
+            sprites.drawGeneric(drawer);
             committed = submitted = true;
             if (drawer.nativeWater) NativeWater.queue(nativeRenderer, player, drawer.rotation);
-            if (drawer.effects.water()) GameAccess.call("zombie.core.SpriteRenderer", "drawGeneric", sprites,
-                    new Class<?>[] { GameAccess.type("zombie.core.textures.TextureDraw$GenericDrawer") }, DRAWERS[index]);
+            if (drawer.effects.water()) sprites.drawGeneric(DRAWERS[index]);
             drawer.nativeVision.queue(player);
-            GameAccess.call("viewpoint.interact.MouseTargets", "frame", null, new Class<?>[] { boolean.class }, true);
+            GameAccess.call("viewpoint.interact.MouseTargets", "frame", null, ARGS_BOOL, true);
             RotationCamera.Snapshot previousRotation = RotationLayers.begin(drawer.rotation);
             try { NativeIsoState.renderInteraction(cell, player); }
             finally { RotationLayers.end(previousRotation); }
@@ -368,11 +401,10 @@ public final class IsometricBridge {
             IsometricEffects selected = PoolPitCompatibility.effects(IsometricControls.effects());
             boolean wantsGeneration = IsometricControls.frameGeneration();
             if (!selected.any() && !wantsGeneration) { publishedStatus = "All effects are off. Original rendering."; return; }
-            Object state = GameAccess.field("zombie.iso.IsoCamera", "frameState", null);
-            int player = ((Number) GameAccess.field("zombie.iso.IsoCamera$FrameState", "playerIndex", state)).intValue();
+            int player = zombie.iso.IsoCamera.frameState.playerIndex;
             if (player != 0 || !NativeIsoState.ready(cell, player)) return;
-            Object character = GameAccess.staticCall("zombie.iso.IsoCamera", "getCameraCharacter");
-            if (character == null || SplitScreen.count((Object[]) GameAccess.field("zombie.characters.IsoPlayer", "players", null)) > 1) return;
+            Object character = zombie.iso.IsoCamera.getCameraCharacter();
+            if (character == null || SplitScreen.count(zombie.characters.IsoPlayer.players) > 1) return;
             ShaderPacks.Active activePack = ShaderPacks.active();
             if (!shaderReady(activePack)) {
                 publishedStatus = "Viewpoint Isometric Plus is waiting: " + LOADING_PACK;
@@ -389,7 +421,7 @@ public final class IsometricBridge {
             publishedStatus = blocked != null ? "Viewpoint Isometric Plus is waiting: " + blocked
                     : effects.any() ? "Native world effects are active." : "All effects are off. Original rendering.";
             if (!effects.any() && !generation) return;
-            Object sprites = GameAccess.field("zombie.core.SpriteRenderer", "instance", null);
+            zombie.core.SpriteRenderer sprites = zombie.core.SpriteRenderer.instance;
             int index = bufferIndex(sprites);
             Frame frame = FRAMES[index];
             captured = frame;
@@ -403,7 +435,7 @@ public final class IsometricBridge {
             drawer.releaseScene = true;
             drawer.waterDepthBias = .001f;
             if (effects.needsShadows()) {
-                float heading=((Number)GameAccess.call("zombie.characters.IsoGameCharacter","getDirectionAngleRadians",character)).floatValue();
+                float heading=((zombie.characters.IsoGameCharacter)character).getDirectionAngleRadians();
                 drawer.handView.setLookAt(0,1.5f,0,-(float)Math.cos(heading),1.5f,-(float)Math.sin(heading),0,1,0);
             }
             if (effects.needsUnshiftedReceiver()) drawer.receiver.capture(frame, player);
@@ -423,8 +455,7 @@ public final class IsometricBridge {
                 }
                 drawer.water.capture(frame, cell, player);
             }
-            GameAccess.call("zombie.core.SpriteRenderer", "drawGeneric", sprites,
-                    new Class<?>[] { GameAccess.type("zombie.core.textures.TextureDraw$GenericDrawer") }, drawer);
+            sprites.drawGeneric(drawer);
             if(generation) IsometricFrameGeneration.queueNative(frame,drawer.shadowReceiver,sprites,index);
         } catch (Throwable error) {
             if (captured != null) release(captured);
@@ -494,16 +525,15 @@ public final class IsometricBridge {
     }
 
     private static void buildCamera(Frame frame, IsoDrawer drawer, int player) {
-        int w = ((Number) GameAccess.call("zombie.iso.IsoCamera", "getScreenWidth", null, new Class<?>[] { int.class }, player)).intValue();
-        int h = ((Number) GameAccess.call("zombie.iso.IsoCamera", "getScreenHeight", null, new Class<?>[] { int.class }, player)).intValue();
-        Object core = GameAccess.staticCall("zombie.core.Core", "getInstance");
-        float zoom = ((Number) GameAccess.call("zombie.core.Core", "getZoom", core, new Class<?>[] { int.class }, player)).floatValue();
-        double px = screen("XToScreenExact", frame.camX, frame.camY, frame.camZ, player) / zoom;
-        double py = screen("YToScreenExact", frame.camX, frame.camY, frame.camZ, player) / zoom;
-        double ex = screen("XToScreenExact", frame.camX + 1, frame.camY, frame.camZ, player) / zoom - px;
-        double ey = screen("YToScreenExact", frame.camX + 1, frame.camY, frame.camZ, player) / zoom - py;
-        double sx = screen("XToScreenExact", frame.camX, frame.camY + 1, frame.camZ, player) / zoom - px;
-        double sy = screen("YToScreenExact", frame.camX, frame.camY + 1, frame.camZ, player) / zoom - py;
+        int w = zombie.iso.IsoCamera.getScreenWidth(player);
+        int h = zombie.iso.IsoCamera.getScreenHeight(player);
+        float zoom = zombie.core.Core.getInstance().getZoom(player);
+        double px = zombie.iso.IsoUtils.XToScreenExact(frame.camX, frame.camY, frame.camZ, player) / zoom;
+        double py = zombie.iso.IsoUtils.YToScreenExact(frame.camX, frame.camY, frame.camZ, player) / zoom;
+        double ex = zombie.iso.IsoUtils.XToScreenExact(frame.camX + 1, frame.camY, frame.camZ, player) / zoom - px;
+        double ey = zombie.iso.IsoUtils.YToScreenExact(frame.camX + 1, frame.camY, frame.camZ, player) / zoom - py;
+        double sx = zombie.iso.IsoUtils.XToScreenExact(frame.camX, frame.camY + 1, frame.camZ, player) / zoom - px;
+        double sy = zombie.iso.IsoUtils.YToScreenExact(frame.camX, frame.camY + 1, frame.camZ, player) / zoom - py;
         float yaw = RotationCamera.yawDegrees();
         IsoCameraMath.Fit fit = RotationCamera.rotateFit(IsoCameraMath.fit(frame.camX, frame.camY,
                 px, py, ex, ey, sx, sy, w, h), frame.camX, frame.camY, yaw);
@@ -518,11 +548,6 @@ public final class IsometricBridge {
         lastYaw = yaw;
         lastCapturedFrame = frame.number;
         lastHalfHeight = fit.halfHeight();
-    }
-
-    private static double screen(String name, float x, float y, float z, int player) {
-        return ((Number) GameAccess.call("zombie.iso.IsoUtils", name, null,
-                new Class<?>[] { float.class, float.class, float.class, int.class }, x, y, z, player)).doubleValue();
     }
 
     private static void captureMotion(Frame frame,Object cell,Object character) {
@@ -568,18 +593,14 @@ public final class IsometricBridge {
     }
 
     private static void prepareWeather(Frame frame, Object cell) {
-        GameAccess.call("viewpoint.environment.Weather", "snapshot", null,
-                new Class<?>[] { Frame.class, GameAccess.type("zombie.iso.IsoCell") }, frame, cell);
+        GameAccess.call("viewpoint.environment.Weather", "snapshot", null, ARGS_FRAME_CELL, frame, cell);
         Atmosphere.apply(frame.scene);
         Daylight.prepare(frame.scene);
     }
 
     private static void captureWorld(Frame frame, Object cell, Object character, int player, float distance) {
-        GameAccess.call("viewpoint.light.Flashlight", "snapshot", null,
-                new Class<?>[] { Frame.class, GameAccess.type("zombie.characters.IsoGameCharacter") }, frame, character);
-        GameAccess.call("viewpoint.FrameFill", "captureWorld", null,
-                new Class<?>[] { Frame.class, GameAccess.type("zombie.iso.IsoCell"),
-                        GameAccess.type("zombie.characters.IsoGameCharacter"), int.class }, frame, cell, character, player);
+        GameAccess.call("viewpoint.light.Flashlight", "snapshot", null, ARGS_FRAME_CHAR, frame, character);
+        GameAccess.call("viewpoint.FrameFill", "captureWorld", null, ARGS_CAPTURE_WORLD, frame, cell, character, player);
         frame.scene.shadowReach = Math.max(64f, distance);
         frame.scene.farCount = 0;
         frame.scene.shellCount = 0;
@@ -589,17 +610,18 @@ public final class IsometricBridge {
         Characters.release(frame); Corpses.release(frame); Models.release(frame);
     }
     public static String blockedReason(String pack, boolean iris, int upscaler, boolean reflections, boolean generation) {
-        if (!iris && !reflections && upscaler >= 0 && upscaler <= 3 && IsometricShaders.supports(pack)) return null;
+        boolean packOk = IsometricShaders.supports(pack);
+        if (packOk && upscaler >= 0 && upscaler <= 3) return null;
         java.util.ArrayList<String> blockers = new java.util.ArrayList<>();
-        if (iris) blockers.add("Minecraft/Iris pack is active");
-        if (!IsometricShaders.supports(pack)) blockers.add("shader pack is " + pack + " (use Default, Vivid, Somber, Library or True Weathers)");
+        if (!packOk) blockers.add("shader pack is " + pack + " (select Modern mode with a VP shader pack)");
         if (upscaler < 0 || upscaler > 3) blockers.add("unsupported upscaling mode");
-        if (reflections) blockers.add("SSR is on");
         return blockers.isEmpty() ? null : String.join("; ", blockers);
     }
     public static String requestedBlockReason() {
         ShaderPacks.Active active = ShaderPacks.active();
         if (!shaderReady(active)) return LOADING_PACK;
+        if (IsometricShaders.supports(active.pack) && active.pipeline.upscaler >= 0 && active.pipeline.upscaler <= 3)
+            return null;
         return blockedReason(active.pack.id, IrisPacks.active() != null, active.pipeline.upscaler,
                 active.pipeline.reflections, Graphics.FRAME_GENERATION.get());
     }

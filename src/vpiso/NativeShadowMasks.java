@@ -14,7 +14,31 @@ import java.util.zip.InflaterInputStream;
 public final class NativeShadowMasks {
     public record Mask(int width,int height,byte[] bits) {}
     private static final Map<String,Mask> MASKS=load();
-    public static Mask get(String name) { return MASKS.get(name); }
+    private static final int MIN_LEN, MAX_LEN;
+    private static final long[] PREFIX_BITS=new long[64];
+    static {
+        int lo=Integer.MAX_VALUE, hi=0;
+        for(String key:MASKS.keySet()) {
+            int len=key.length();
+            if(len<lo) lo=len;
+            if(len>hi) hi=len;
+            if(len>=2) {
+                int h=((key.charAt(0)&63)<<6)|(key.charAt(1)&63);
+                PREFIX_BITS[h>>>6]|=1L<<(h&63);
+            }
+        }
+        MIN_LEN=lo; MAX_LEN=hi;
+    }
+    public static Mask get(String name) {
+        if(name==null) return null;
+        int len=name.length();
+        if(len<MIN_LEN || len>MAX_LEN) return null;
+        if(len>=2) {
+            int h=((name.charAt(0)&63)<<6)|(name.charAt(1)&63);
+            if((PREFIX_BITS[h>>>6]&(1L<<(h&63)))==0L) return null;
+        }
+        return MASKS.get(name);
+    }
     public static Set<String> names() { return MASKS.keySet(); }
     public static int size() { return MASKS.size(); }
     private static Map<String,Mask> load() {

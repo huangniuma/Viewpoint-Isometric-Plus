@@ -49,7 +49,10 @@ public final class NativeWater {
         Object state = ((Object[]) GameAccess.field("zombie.iso.fboRenderChunk.FBORenderCell", "perPlayerData", renderer))[player];
         List<?> chunks = (List<?>) GameAccess.field(state.getClass().getName(), "onScreenChunks", state);
         int maxLevel = 0;
-        for (Object chunk : chunks) maxLevel = Math.max(maxLevel, integer(CHUNK, "maxLevel", chunk));
+        for (Object chunk : chunks) {
+            int max = chunk instanceof zombie.iso.IsoChunk iso ? iso.maxLevel : integer(CHUNK, "maxLevel", chunk);
+            if (max > maxLevel) maxLevel = max;
+        }
         ArrayList<Object> body = new ArrayList<>(), shore = new ArrayList<>();
         GameAccess.call(WATER, "clearThreadData", water);
         int bodyCount = 0, shoreCount = 0;
@@ -57,6 +60,32 @@ public final class NativeWater {
             body.clear(); shore.clear();
             // renderOneLevel normally fills the water caches; that drawing is replaced in model mode.
             for (Object chunk : chunks) {
+                if (chunk instanceof zombie.iso.IsoChunk isoChunk) {
+                    if (z < isoChunk.minLevel || z > isoChunk.maxLevel) continue;
+                    if (isoChunk.lightingNeverDone[player]) continue;
+                    zombie.iso.fboRenderChunk.FBORenderLevels levels = isoChunk.getRenderLevels(player);
+                    if (!levels.isOnScreen(z)) continue;
+                    int layer = isoChunk.squaresIndexOfLevel(z);
+                    zombie.iso.IsoGridSquare[] squares = isoChunk.squares[layer];
+                    zombie.iso.fboRenderChunk.FBORenderCutaways.ChunkLevelData cutaway = isoChunk.getCutawayDataForLevel(z);
+                    for (zombie.iso.IsoGridSquare square : squares) {
+                        if (square == null) continue;
+                        zombie.iso.IsoWaterGeometry geometry = square.getWater();
+                        if (geometry == null || !geometry.isValid()) continue;
+                        if (square.z != z || !cutaway.shouldRenderSquare(player, square) || !square.IsOnScreen()) continue;
+                        if (geometry.isbShore()) {
+                            if (shoreEnabled) shore.add(square);
+                        } else if (bodyEnabled) {
+                            zombie.iso.IsoObject floor = square.getFloor();
+                            if (floor != null) {
+                                zombie.iso.fboRenderChunk.ObjectRenderInfo info = floor.getRenderInfo(player);
+                                if (info.layer == zombie.iso.fboRenderChunk.ObjectRenderLayer.TranslucentFloor) continue;
+                            }
+                            body.add(square);
+                        }
+                    }
+                    continue;
+                }
                 if (z < integer(CHUNK, "minLevel", chunk) || z > integer(CHUNK, "maxLevel", chunk)) continue;
                 if (((boolean[]) GameAccess.field(CHUNK, "lightingNeverDone", chunk))[player]) continue;
                 Object levels = GameAccess.call(CHUNK, "getRenderLevels", chunk, INT, player);

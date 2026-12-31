@@ -46,7 +46,57 @@ public final class NativeOwnerMetadata {
           return all(lessThanEqual(abs(raw.rg-first),vec2(.002)))
               && abs(raw.b-second)<=max(.003,abs(second)*6.0e-7);
         }
-        bool vpIsoDecodeOwner(vec4 raw,out ivec2 code,out float level,out bool floorValid) {
+        bool vpIsoWallForegroundMixture(vec4 raw,out ivec2 wallCode,out float wallShare) {
+          wallCode=ivec2(1,0);wallShare=0.0;
+          if(raw.a<.003 || raw.r>=raw.a-.003 || raw.r<= -raw.a+.003)return false;
+          // Exact 2-component solve for wall (-1, id) + anonymous foreground (1, 0).
+          float wWall=(raw.a-raw.r)*0.5,wFg=raw.a-wWall;
+          if(wWall<.003 || wFg<.003)return false;
+          float idf=raw.g/wWall,idRound=round(idf);
+          if(abs(idf-idRound)>.002)return false;
+          int id=int(idRound);
+          if(id<2 || id>=1024)return false;
+          vec4 wall=texelFetch(vpIsoNativeWalls,ivec2(id,0),0);
+          if(wall.w!=1.0 && wall.w!=2.0)return false;
+          float expectedG=wWall*idRound;
+          float expectedB=wWall*(1.0+idRound*idRound)+wFg;
+          if(abs(raw.g-expectedG)>.002 || abs(raw.b-expectedB)>max(.003,abs(expectedB)*6.0e-7))return false;
+          wallCode=ivec2(-1,id);wallShare=wWall/raw.a;
+          return true;
+        }
+        bool vpIsoWallSourceMixture(vec4 raw,out ivec2 wallCode,out ivec2 srcCode,out float wallShare) {
+          wallCode=ivec2(1,0);srcCode=ivec2(1,0);wallShare=0.0;
+          if(raw.a<.003 || raw.r>= -1.002*raw.a)return false;
+          ivec2 size=textureSize(nativeMetadata,0),at=ivec2(uv*vec2(size));
+          ivec2 wall=ivec2(0),src=ivec2(0);bool foundWall=false,foundSrc=false;
+          for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++) {
+            ivec2 sampleAt=at+ivec2(x,y);
+            if(any(lessThan(sampleAt,ivec2(0))) || any(greaterThanEqual(sampleAt,size)))continue;
+            ivec2 other;
+            if(!vpIsoOwnerPoint(texelFetch(nativeMetadata,sampleAt,0),other))continue;
+            if(other.x== -1 && other.y>=2 && other.y<1024) {
+              if(foundWall && any(notEqual(wall,other)))return false;
+              wall=other;foundWall=true;
+            } else if(vpIsoSourceId(other)>=2) {
+              if(foundSrc && any(notEqual(src,other)))return false;
+              src=other;foundSrc=true;
+            }
+          }
+          if(!foundWall || !foundSrc)return false;
+          float denom=float(src.x)+1.0;
+          if(abs(denom)<.5)return false;
+          float wSrc=(raw.r+raw.a)/denom,wWall=raw.a-wSrc;
+          if(wWall<.003 || wSrc<.003)return false;
+          float first=wWall*float(wall.y)+wSrc*float(src.y);
+          float second=wWall*dot(vec2(wall),vec2(wall))+wSrc*dot(vec2(src),vec2(src));
+          if(abs(raw.g-first)>.002 || abs(raw.b-second)>max(.003,abs(second)*6.0e-7))return false;
+          vec4 wallRec=texelFetch(vpIsoNativeWalls,ivec2(wall.y,0),0);
+          vec4 srcRec=vpIsoSourceRecord(vpIsoSourceId(src),0);
+          if((wallRec.w!=1.0 && wallRec.w!=2.0) || (srcRec.w!=3.0 && srcRec.w!=4.0 && srcRec.w!=5.0))return false;
+          wallCode=wall;srcCode=src;wallShare=wWall/raw.a;
+          return true;
+        }
+        bool vpIsoDecodeOwner(vec4 raw,bool knownFloorValid,float knownFloorLevel,out ivec2 code,out float level,out bool floorValid) {
           floorValid=false;level=0.0;code=ivec2(1,0);
           if(vpIsoOwnerPoint(raw,code)) {
             if(code.x==0) {level=float(code.y);floorValid=true;}
@@ -62,8 +112,11 @@ public final class NativeOwnerMetadata {
             }
             code=ivec2(1,0);return false;
           }
+          if(knownFloorValid && vpIsoFloorMixture(raw,knownFloorLevel,code)) {
+            level=knownFloorLevel;floorValid=true;return true;
+          }
           float nativeLevel=floor(nativeWorldZ);
-          if(vpIsoFloorMixture(raw,nativeLevel,code)) {
+          if((!knownFloorValid || abs(nativeLevel-knownFloorLevel)>.002) && vpIsoFloorMixture(raw,nativeLevel,code)) {
             level=nativeLevel;floorValid=true;return true;
           }
           // Only recover a foreground/floor mixture when neighbouring metadata
@@ -96,6 +149,9 @@ public final class NativeOwnerMetadata {
               texelFetch(vpIsoNativeWalls,ivec2(candidate.y,0),0).z:1.0e10;
           if(abs(sourceLevel-float(z))>.002)return false;
           code=candidate;level=float(z);floorValid=true;return true;
+        }
+        bool vpIsoDecodeOwner(vec4 raw,out ivec2 code,out float level,out bool floorValid) {
+          return vpIsoDecodeOwner(raw,false,0.0,code,level,floorValid);
         }
         """;
     private NativeOwnerMetadata() {}

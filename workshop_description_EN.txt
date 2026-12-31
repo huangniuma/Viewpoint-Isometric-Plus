@@ -4,10 +4,10 @@ Bring Viewpoint lighting and environmental effects to Project Zomboid’s origin
 
 Keep the familiar controls and screen layout while enjoying dynamic shadows, color grading, water, grass, accumulated snow and tracks. Optional 3D models and camera rotation provide additional ways to view the world.
 
-[h2]0.3.4 · Getting started[/h2]
+[h2]0.3.5 · Getting started[/h2]
 Enable Viewpoint Isometric Plus for classic effects or Viewpoint Isometric 3D for lightweight 3D. If you enable both, either order works. Switch 3D models on or off under General.
 Update both modules together and restart the game completely. Press Delete → Options → Viewpoint Isometric Plus. Your preferences carry over.
-[b]PZ Optimization (PZO) is optional.[/b] Classic ground shadows now work with PPR reflections and batched chunk compositing. Keep your current PZO settings.
+[b]0.3.5 Highlights:[/b] Fixed classic isometric floor-to-wall shadow cliffs, wall-base seams, graffiti/wall-overlay shadow reception, and edge halos; added custom VP shader pack, SSR, Minecraft/Iris coexistence, and hotfix ABI support; reduced CPU/GPU overhead. [b]PZ Optimization (PZO) is optional.[/b]
 
 [h2]Features[/h2]
 [list]

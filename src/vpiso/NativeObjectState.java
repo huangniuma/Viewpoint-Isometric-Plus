@@ -1,5 +1,8 @@
 package vpiso;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Field;
 import java.nio.IntBuffer;
 import java.util.*;
 import org.lwjgl.BufferUtils;
@@ -15,13 +18,23 @@ import viewpoint.render.SceneData;
 /** Frame-owned source alpha and exact mouse ownership for the model camera's colour passes. */
 public final class NativeObjectState {
     private static final int UNIT = 147, STORAGE = 6;
+    private static final String[] START_UNIFORMS = { "vpIsoObjectStart0", "vpIsoObjectStart1", "vpIsoObjectStart2" };
+    private static final String[] COUNT_UNIFORMS = { "vpIsoObjectCount0", "vpIsoObjectCount1", "vpIsoObjectCount2" };
+    private static final Class<?>[] ARGS_SCREEN_ISO = { int.class, float.class, float.class, float.class };
+    private static final Class<?>[] ARGS_PROGRAM = { GlProgram.class };
     // A mesh owner is (tile << 16) | objectIndex. Reuse only the boxed
     // number for common indices. The render pass still reads the current key
     // and resolves the current frame's sample, even if the mesh was edited.
     private static final Integer[] OWNER_KEYS = new Integer[64 * 16];
+    private static final Integer[] INDEX_KEYS = new Integer[1024];
     static {
         for (int tile = 0; tile < 64; tile++)
             for (int i = 0; i < 16; i++) OWNER_KEYS[tile * 16 + i] = tile << 16 | i;
+        for (int i = 0; i < INDEX_KEYS.length; i++) INDEX_KEYS[i] = i;
+    }
+
+    static Integer indexKey(int index) {
+        return (index & ~1023) == 0 ? INDEX_KEYS[index] : index;
     }
 
     static Integer ownerKey(int owner) {
@@ -41,17 +54,21 @@ public final class NativeObjectState {
     // entries, as do all wall, pick, fade and character records.
     private static final Sample OPAQUE = new Sample(1f, 0);
     private static final Sample HIDDEN = new Sample(0f, 0);
-    private final IdentityHashMap<Object, Sample> sources = new IdentityHashMap<>();
+    private static final Sample OPAQUE_WALL = new Sample(1f, 0x02000000);
+    private static final Sample HIDDEN_WALL = new Sample(0f, 0x02000000);
+    final IdentityHashMap<Object, Sample> sources = new IdentityHashMap<>();
     // Classification, alpha and mesh submission often visit the same source
     // back-to-back. Only remember an entry already in this frame's source table.
     private Object lastSource;
     private Sample lastSample;
     // A native alpha callback may record a sample or start another capture.
     private long sourceRevision;
+    private boolean fadingSource;
     private final IsometricVisibility.CaptureQueries visibility = new IsometricVisibility.CaptureQueries();
     private final Map<Integer, Map<Integer, Sample>> meshes = new HashMap<>();
-    private OwnerTable[] previous = new OwnerTable[0];
-    private final Map<Integer, Sample> models = new HashMap<>();
+    private final WeakHashMap<ChunkMeshData, OwnerTable> meshTables = new WeakHashMap<>();
+    private long tablePass;
+    final Map<Integer, Sample> models = new HashMap<>();
     private final IdentityHashMap<Sample,Integer> crowns=new IdentityHashMap<>();
     private final List<Object> ids = new ArrayList<>();
     private long[] rangeKeys=new long[16];
@@ -59,7 +76,7 @@ public final class NativeObjectState {
     private int rangeCount;
     private final BitSet assisted = new BitSet();
     private final int[] starts = new int[3], counts = new int[3];
-    private Frame frame;
+    Frame frame;
     private MousePick.Ask ask, pendingAsk;
     private List<Object> pendingIds;
     private BitSet pendingAssisted;
@@ -81,29 +98,23 @@ public final class NativeObjectState {
     public void beginCapture(Frame frame) {
         this.frame = frame;
         sourceRevision++;
+        tablePass++;
+        fadingSource = false;
         lastSource = lastSample = null;
-        // This drawer owns one of the three frame buffers. Recycle only its
-        // preceding completed tables, never a map currently inside a callback.
-        int slots = frame.scene.meshes.length;
-        if (previous.length < slots) previous = new OwnerTable[slots];
-        else Arrays.fill(previous, null);
-        for (var entry : meshes.entrySet()) {
-            int slot = entry.getKey();
-            if (slot >= 0 && slot < slots && entry.getValue() instanceof OwnerTable table) previous[slot] = table;
-        }
         sources.clear(); meshes.clear(); models.clear(); crowns.clear(); ids.clear(); ids.add(null); assisted.clear();
         ask = MousePick.ask; yaw = RotationCamera.yawDegrees();
         generation = pickGeneration; capturedAt = System.nanoTime();
         if (ask != null) {
-            Class<?>[] args = { int.class, float.class, float.class, float.class };
             pickX = ((Number) GameAccess.call("zombie.Lua.LuaManager$GlobalObject", "screenToIsoX", null,
-                    args, 0, (float) ask.x(), (float) ask.y(), (float) Math.floor(frame.camZ))).floatValue();
+                    ARGS_SCREEN_ISO, 0, (float) ask.x(), (float) ask.y(), (float) Math.floor(frame.camZ))).floatValue();
             pickY = ((Number) GameAccess.call("zombie.Lua.LuaManager$GlobalObject", "screenToIsoY", null,
-                    args, 0, (float) ask.x(), (float) ask.y(), (float) Math.floor(frame.camZ))).floatValue();
+                    ARGS_SCREEN_ISO, 0, (float) ask.x(), (float) ask.y(), (float) Math.floor(frame.camZ))).floatValue();
         }
         CAPTURE.set(this);
         IsometricVisibility.beginCapture(visibility);
     }
+
+    static NativeObjectState currentCapture() { return CAPTURE.get(); }
 
     public static void endCapture() { IsometricVisibility.endCapture(); CAPTURE.remove(); }
 
@@ -160,11 +171,41 @@ public final class NativeObjectState {
         }
     }
 
+    /** Step native alpha for a unique chunk source without inserting into the global sources map. */
+    float stepUniqueAlpha(zombie.iso.IsoObject nativeObject, int player, float target) {
+        if (nativeObject == lastSource) return lastSample.alpha;
+        long before = sourceRevision;
+        nativeObject.setTargetAlpha(player, target);
+        AlphaUpdate.step(nativeObject, player);
+        float current = nativeObject.getAlpha(player);
+        current = Float.isFinite(current) ? Math.max(0f, Math.min(1f, current)) : target;
+        if (sourceRevision == before) {
+            Sample s = createSample(nativeObject, current);
+            lastSource = nativeObject;
+            lastSample = s;
+            sourceRevision++;
+        } else {
+            sample(nativeObject, current);
+        }
+        return current;
+    }
+
     private Sample sample(Object source, float alpha) {
         if (source == null) return OPAQUE;
         Sample old = source == lastSource ? lastSample : sources.get(source);
         if (old != null) return old;
         return recordSample((zombie.iso.IsoObject) source, alpha);
+    }
+
+    private Sample sampleUnique(Object source, float alpha) {
+        if (source == null) return OPAQUE;
+        if (source == lastSource) return lastSample;
+        if (source instanceof zombie.iso.objects.IsoTree) return sample(source, alpha);
+        Sample s = createSample((zombie.iso.IsoObject) source, alpha);
+        lastSource = source;
+        lastSample = s;
+        sourceRevision++;
+        return s;
     }
 
     private void remember(Object source, Sample sample) {
@@ -174,7 +215,8 @@ public final class NativeObjectState {
         sourceRevision++;
     }
 
-    private Sample recordSample(zombie.iso.IsoObject nativeObject, float alpha) {
+    private Sample createSample(zombie.iso.IsoObject nativeObject, float alpha) {
+        if (alpha > 0f && alpha < 1f) fadingSource = true;
         zombie.iso.IsoGridSquare square = nativeObject.getSquare();
         boolean candidate = ask != null && square != null
                 && !nativeObject.noPicking
@@ -200,15 +242,22 @@ public final class NativeObjectState {
             id |= ((faces << 6 | tile) + 1) << 16;
         }
         Sample sample;
-        if (id == 0 && !(nativeObject instanceof zombie.iso.objects.IsoTree) && alpha == 1f) sample = OPAQUE;
-        else if (id == 0 && !(nativeObject instanceof zombie.iso.objects.IsoTree)
-                && Float.floatToRawIntBits(alpha) == 0) sample = HIDDEN;
+        boolean notTree = !(nativeObject instanceof zombie.iso.objects.IsoTree);
+        if (id == 0 && notTree && alpha == 1f) sample = OPAQUE;
+        else if (id == 0 && notTree && Float.floatToRawIntBits(alpha) == 0) sample = HIDDEN;
+        else if (id == 0x02000000 && notTree && alpha == 1f) sample = OPAQUE_WALL;
+        else if (id == 0x02000000 && notTree && Float.floatToRawIntBits(alpha) == 0) sample = HIDDEN_WALL;
         else sample = new Sample(alpha, id);
-        remember(nativeObject, sample);
         if (candidate) {
             ids.add(nativeObject);
             if (interactive(nativeObject)) assisted.set(sample.id & 65535);
         }
+        return sample;
+    }
+
+    private Sample recordSample(zombie.iso.IsoObject nativeObject, float alpha) {
+        Sample sample = createSample(nativeObject, alpha);
+        remember(nativeObject, sample);
         return sample;
     }
 
@@ -225,7 +274,10 @@ public final class NativeObjectState {
         if(state==null || state.frame!=frame)return false;
         // Actors retain their existing ID0 blocker and native mouse interaction.
         Sample sample=state.sources.get(source);
-        if(sample==null) {sample=new Sample(alpha,0x20000000);state.remember(source,sample);}
+        if(sample==null) {
+            if (alpha > 0f && alpha < 1f) state.fadingSource = true;
+            sample=new Sample(alpha,0x20000000);state.remember(source,sample);
+        }
         for(int i=first;i<frame.scene.models.count();i++)state.models.put(i,sample);
         return true;
     }
@@ -237,6 +289,8 @@ public final class NativeObjectState {
         private static final long serialVersionUID = 1L;
         private final int[] keys;
         private final Map.Entry<Integer, Sample>[] ordered;
+        long usedPass;
+        boolean filling;
         @SuppressWarnings("unchecked")
         OwnerTable(int[] spans, int[] packed, int count) {
             keys = new int[count];
@@ -259,35 +313,72 @@ public final class NativeObjectState {
     }
 
     public static void mesh(Frame frame, Object cell, int index, int x, int y, int player) {
+        mesh(frame, cell, index, x, y, player, null);
+    }
+
+    static void mesh(Frame frame, Object cell, int index, int x, int y, int player,
+                     IsometricVisibility.ChunkCache cache) {
         NativeObjectState state = CAPTURE.get();
         if (state == null || state.frame != frame) return;
         ChunkMeshData mesh = frame.scene.meshes[index];
-        int[] spans = (int[]) GameAccess.field("viewpoint.render.ChunkMeshData", "spans", mesh);
-        int[] packed = (int[]) GameAccess.field("viewpoint.render.ChunkMeshData", "modelObjects", mesh);
+        int[] spans = MeshSlots.spans(mesh);
+        int[] packed = MeshSlots.modelObjects(mesh);
         int count = (spans == null ? 0 : (spans.length + 2) / 3) + (packed == null ? 0 : packed.length);
         if (count == 0) {
-            state.meshes.put(index, Collections.emptyMap());
+            state.meshes.put(indexKey(index), Collections.emptyMap());
             return;
         }
-        OwnerTable samples = null;
-        if (index < state.previous.length) {
-            samples = state.previous[index];
-            state.previous[index] = null;
+        OwnerTable cached = state.meshTables.get(mesh);
+        OwnerTable samples;
+        if (cached != null && cached.usedPass != state.tablePass && !cached.filling && cached.matches(spans, packed, count)) {
+            samples = cached;
+            samples.usedPass = state.tablePass;
+        } else {
+            samples = new OwnerTable(spans, packed, count);
+            samples.usedPass = state.tablePass;
+            if (cached == null || (!cached.filling && cached.usedPass != state.tablePass))
+                state.meshTables.put(mesh, samples);
         }
-        if (samples == null || !samples.matches(spans, packed, count)) samples = new OwnerTable(spans, packed, count);
-        for (Map.Entry<Integer, Sample> entry : samples.ordered) {
-            int owner = entry.getKey();
-            if (owner < 0 || owner >>> 16 >= 64) continue; // permanently invalid key
-            int tile = owner >>> 16;
-            zombie.iso.IsoGridSquare square = ((zombie.iso.IsoCell) cell).getGridSquare(x + tile % 8, y + tile / 8, mesh.level);
-            if (square == null) { entry.setValue(null); continue; }
-            List<?> objects = square.getObjects();
-            if ((owner & 65535) >= objects.size()) { entry.setValue(null); continue; }
-            Object object = objects.get(owner & 65535);
-            float alpha = IsometricVisibility.objectAlpha(frame, square, object, player);
-            entry.setValue(state.sample(object, alpha));
+        samples.filling = true;
+        try {
+            if (cache != null) {
+                boolean unique = cache.unique;
+                for (Map.Entry<Integer, Sample> entry : samples.ordered) {
+                    int owner = entry.getKey();
+                    if (owner < 0 || owner >>> 16 >= 64) continue; // permanently invalid key
+                    int tile = owner >>> 16;
+                    zombie.iso.IsoGridSquare square = cache.square(tile, cell);
+                    if (square == null) { entry.setValue(null); continue; }
+                    List<?> objects = square.getObjects();
+                    int objIdx = owner & 65535;
+                    if (objIdx >= objects.size()) { entry.setValue(null); continue; }
+                    Object object = objects.get(objIdx);
+                    float alpha = IsometricVisibility.objectAlphaInChunk(frame, square, object, player, cache, tile, objIdx, state);
+                    entry.setValue(unique && objIdx < 64 ? state.sampleUnique(object, alpha) : state.sample(object, alpha));
+                }
+            } else {
+                zombie.iso.IsoCell isoCell = cell instanceof zombie.iso.IsoCell c ? c : null;
+                for (Map.Entry<Integer, Sample> entry : samples.ordered) {
+                    int owner = entry.getKey();
+                    if (owner < 0 || owner >>> 16 >= 64) continue; // permanently invalid key
+                    int tile = owner >>> 16;
+                    zombie.iso.IsoGridSquare square = isoCell != null
+                            ? isoCell.getGridSquare(x + (tile & 7), y + (tile >>> 3), mesh.level)
+                            : (zombie.iso.IsoGridSquare) GameAccess.call("zombie.iso.IsoCell", "getGridSquare", cell,
+                                    new Class<?>[]{int.class, int.class, int.class}, x + (tile & 7), y + (tile >>> 3), mesh.level);
+                    if (square == null) { entry.setValue(null); continue; }
+                    List<?> objects = square.getObjects();
+                    int objIdx = owner & 65535;
+                    if (objIdx >= objects.size()) { entry.setValue(null); continue; }
+                    Object object = objects.get(objIdx);
+                    float alpha = IsometricVisibility.objectAlpha(frame, square, object, player);
+                    entry.setValue(state.sample(object, alpha));
+                }
+            }
+        } finally {
+            samples.filling = false;
         }
-        state.meshes.put(index, samples);
+        state.meshes.put(indexKey(index), samples);
     }
 
     public void beginRender() {
@@ -320,17 +411,19 @@ public final class NativeObjectState {
     }
 
     private void upload() {
-        for (int i = 0; i < frame.scene.models.count(); i++) {
+        for (int i = 0, mc = frame.scene.models.count(); i < mc; i++) {
             Object source = frame.scene.models.key(i);
-            if (!models.containsKey(i) && GameAccess.type("zombie.iso.IsoObject").isInstance(source))
-                models.put(i, sample(source, 1f));
+            if (source instanceof zombie.iso.IsoObject) {
+                Integer key = indexKey(i);
+                if (!models.containsKey(key)) models.put(key, sample(source, 1f));
+            }
         }
         rangeCount=0;
         for (Map.Entry<Integer, Map<Integer, Sample>> entry : meshes.entrySet()) {
             ChunkMeshData mesh = frame.scene.meshes[entry.getKey()];
             Map<Integer, Sample> objects = entry.getValue();
-            int[] spans = (int[]) GameAccess.field("viewpoint.render.ChunkMeshData", "spans", mesh);
-            int[] packed = (int[]) GameAccess.field("viewpoint.render.ChunkMeshData", "modelObjects", mesh);
+            int[] spans = MeshSlots.spans(mesh);
+            int[] packed = MeshSlots.modelObjects(mesh);
             if (spans != null && mesh.arenaFirst >= 0) for (int i = 0; i < spans.length; i += 3) {
                 Sample sample = objects.get(ownerKey(spans[i]));
                 if (needed(sample) && spans[i + 2] > 0)
@@ -362,7 +455,7 @@ public final class NativeObjectState {
                 counts[kind]++; position++;
             }
         }
-        if (position == 0) values.put(new int[4]);
+        if (position == 0) values.put(0).put(0).put(0).put(0);
         values.flip();rangeCount=0;
         int previousBuffer = GL11.glGetInteger(GL31.GL_TEXTURE_BUFFER);
         int previousSSBO = GL11.glGetInteger(GL43.GL_SHADER_STORAGE_BUFFER_BINDING);
@@ -398,20 +491,40 @@ public final class NativeObjectState {
     }
 
     /** Bind the same private slot method/base getter once; read current placement per packed owner. */
-    private static final class MeshSlots {
-        private static final java.lang.invoke.MethodHandle BASE, SLOT;
+    static final class MeshSlots {
+        private static final MethodHandle BASE, SLOT, SPANS, PAGE_SPANS, MODEL_OBJECTS;
         static {
             try {
-                var base=ChunkMeshData.class.getDeclaredField("modelBase");
-                var slot=ChunkMeshData.class.getDeclaredMethod("slot",int.class);
-                base.setAccessible(true);slot.setAccessible(true);
-                var lookup=java.lang.invoke.MethodHandles.lookup();
-                BASE=lookup.unreflectGetter(base);SLOT=lookup.unreflect(slot);
-            } catch(ReflectiveOperationException error) { throw new ExceptionInInitializerError(error); }
+                var lookup = MethodHandles.lookup();
+                BASE = getter(lookup, "modelBase");
+                SPANS = getter(lookup, "spans");
+                PAGE_SPANS = getter(lookup, "pageSpans");
+                MODEL_OBJECTS = getter(lookup, "modelObjects");
+                var slot = ChunkMeshData.class.getDeclaredMethod("slot", int.class);
+                slot.setAccessible(true);
+                SLOT = lookup.unreflect(slot);
+            } catch (ReflectiveOperationException error) { throw new ExceptionInInitializerError(error); }
         }
-        static int slot(ChunkMeshData mesh,int offset) {
-            try { return (int)SLOT.invokeExact(mesh,(int)BASE.invokeExact(mesh)+offset); }
-            catch(Throwable error) { throw new IllegalStateException("Native packed source slot failed",error); }
+        private static MethodHandle getter(MethodHandles.Lookup lookup, String name) throws ReflectiveOperationException {
+            Field f = ChunkMeshData.class.getDeclaredField(name);
+            f.setAccessible(true);
+            return lookup.unreflectGetter(f);
+        }
+        static int slot(ChunkMeshData mesh, int offset) {
+            try { return (int) SLOT.invokeExact(mesh, (int) BASE.invokeExact(mesh) + offset); }
+            catch (Throwable error) { throw new IllegalStateException("Native packed source slot failed", error); }
+        }
+        static int[] spans(ChunkMeshData mesh) {
+            try { return (int[]) SPANS.invokeExact(mesh); }
+            catch (Throwable error) { throw new IllegalStateException(error); }
+        }
+        static int[] pageSpans(ChunkMeshData mesh) {
+            try { return (int[]) PAGE_SPANS.invokeExact(mesh); }
+            catch (Throwable error) { throw new IllegalStateException(error); }
+        }
+        static int[] modelObjects(ChunkMeshData mesh) {
+            try { return (int[]) MODEL_OBJECTS.invokeExact(mesh); }
+            catch (Throwable error) { throw new IllegalStateException(error); }
         }
     }
 
@@ -533,12 +646,13 @@ public final class NativeObjectState {
     public static boolean temporalFade(SceneData scene) {
         NativeObjectState state=RENDER.get();
         if(state==null || !state.ready || state.frame.scene!=scene)return false;
+        if(state.fadingSource)return true;
         for(Sample sample:state.sources.values())if(sample.alpha>0f && sample.alpha<1f)return true;
         for(int crown:state.crowns.values())if((crown>>>16&255)>0 && (crown>>>16&255)<255)return true;
         for(int i=0;i<scene.meshCount;i++)if(scene.meshFade[i*2]>0f && scene.meshFade[i*2]<1f
                 && scene.meshFade[i*2+1]>1f)return true;
-        float[] values=(float[])GameAccess.field("viewpoint.render.ModelDraws","values",scene.models);
-        for(int i=0;i<scene.models.count();i++)if(values[i*68+56]>0f && values[i*68+56]<1f
+        float[] values = RenderAccess.modelValues(scene.models);
+        for(int i=0, mc=scene.models.count();i<mc;i++)if(values[i*68+56]>0f && values[i*68+56]<1f
                 && values[i*68+57]>1f)return true;
         return false;
     }
@@ -547,29 +661,28 @@ public final class NativeObjectState {
     public static boolean fadingModel(Object pass,ModelDraws draws,int index) {
         NativeObjectState state=RENDER.get();
         if(state==null || !state.ready || !IsometricBridge.modelRendering() || index<0 || index>=draws.count())return false;
-        int[] material=(int[])GameAccess.field("viewpoint.render.ModelDraws","material",draws);
+        int[] material=RenderAccess.modelMaterial(draws);
         if(material[index]>=0)return false;
-        Sample source=state.models.get(index);
+        Sample source=state.models.get(indexKey(index));
         float alpha=source==null?1f:source.alpha;
         boolean outgoing=false;
         if(alpha==1f && (source==null || (source.id&0x20000000)==0)) {
-            float[] values=(float[])GameAccess.field("viewpoint.render.ModelDraws","values",draws);
+            float[] values=RenderAccess.modelValues(draws);
             int at=index*68+56;
             outgoing=values[at]>0f && values[at]<1f && values[at+1]>1f;
         }
-        return (alpha>0f && alpha<1f || outgoing) && (Boolean)GameAccess.call("viewpoint.render.ModelPass","shown",pass,
-                new Class<?>[]{ModelDraws.class,int.class},draws,index);
+        return (alpha>0f && alpha<1f || outgoing) && RenderAccess.modelShown(pass, draws, index);
     }
 
     /** The stock glass selector is synthetic; scope its CPU flags instead of patching a lambda. */
     public static Object beginModelFade(Object pass) {
         NativeObjectState state=RENDER.get();
         if(state==null || !state.ready || !IsometricBridge.modelRendering())return null;
-        ModelDraws draws=(ModelDraws)GameAccess.field("viewpoint.render.ModelPass","draws",pass);
-        int[] flags=(int[])GameAccess.field("viewpoint.render.ModelDraws","flags",draws);
+        ModelDraws draws=RenderAccess.passDraws(pass);
+        int[] flags=RenderAccess.modelFlags(draws);
         int[] changed=null;int count=0;
-        for(int i=0;i<draws.count();i++)if((flags[i]&ModelDraws.GLASS)==0 && fadingModel(pass,draws,i)) {
-            if(changed==null)changed=new int[draws.count()];
+        for(int i=0, dc=draws.count();i<dc;i++)if((flags[i]&ModelDraws.GLASS)==0 && fadingModel(pass,draws,i)) {
+            if(changed==null)changed=new int[dc];
             changed[count++]=i;flags[i]|=ModelDraws.GLASS;
         }
         return changed==null?null:new Object[]{flags,changed,count};
@@ -587,13 +700,14 @@ public final class NativeObjectState {
         if(flags!=SceneData.NEAR || state==null || !state.ready || state.frame.scene!=scene
                 || !IsometricBridge.modelRendering())return null;
         int[] changed=null;int count=0;
+        boolean hasCrowns = !state.crowns.isEmpty();
         for(int i=0;i<scene.meshCount;i++) {
             if((scene.meshFlags[i]&(SceneData.VISIBLE|SceneData.NEAR))!=SceneData.VISIBLE)continue;
             boolean partial=scene.meshFade[i*2]>0f && scene.meshFade[i*2]<1f && scene.meshFade[i*2+1]>1f;
-            Map<Integer,Sample> sources=state.meshes.get(i);
+            Map<Integer,Sample> sources=state.meshes.get(indexKey(i));
             if(!partial && sources!=null)for(Sample sample:sources.values())
                 if(sample!=null && (sample.alpha>0f && sample.alpha<1f
-                        || state.crowns.containsKey(sample) && (state.crowns.get(sample)>>>16&255)>0
+                        || hasCrowns && state.crowns.containsKey(sample) && (state.crowns.get(sample)>>>16&255)>0
                             && (state.crowns.get(sample)>>>16&255)<255)){partial=true;break;}
             if(!partial)continue;
             if(changed==null)changed=new int[scene.meshCount];
@@ -611,7 +725,7 @@ public final class NativeObjectState {
     /** ModelPass.begin already binds the prepared look records for every colour pass. */
     public static void smoothModelSamplers(Object pass) {
         GlProgram glass=(GlProgram)GameAccess.field("viewpoint.render.ModelPass","glass",pass);
-        GameAccess.call("viewpoint.render.LayeredLooks","samplers",null,new Class<?>[]{GlProgram.class},glass);
+        GameAccess.call("viewpoint.render.LayeredLooks","samplers",null,ARGS_PROGRAM,glass);
     }
 
     public static void onUse(GlProgram program) {
@@ -623,8 +737,8 @@ public final class NativeObjectState {
         if (program.has("vpIsoObjectTable")) {
             program.setInt("vpIsoObjectTable", UNIT);
             for (int kind = 0; kind < 3; kind++) {
-                program.setInt("vpIsoObjectStart" + kind, state.starts[kind]);
-                program.setInt("vpIsoObjectCount" + kind, state.counts[kind]);
+                program.setInt(START_UNIFORMS[kind], state.starts[kind]);
+                program.setInt(COUNT_UNIFORMS[kind], state.counts[kind]);
             }
         }
         if (program.has("vpIsoPickOn")) {
@@ -633,16 +747,76 @@ public final class NativeObjectState {
             if (state.sampling) {
                 int[] viewport = state.viewport; GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
                 float scaleX=(float)viewport[2]/state.ask.screenWidth(), scaleY=(float)viewport[3]/state.ask.screenHeight();
-                FrameContext context=(FrameContext)GameAccess.field("viewpoint.render.WorldRenderer","frame",null);
+                FrameContext context=RenderAccess.rendererFrame();
                 boolean current=context.scene==state.frame.scene;
-                float jitterX=current?((Number)GameAccess.field("viewpoint.render.FrameContext","jitterX",context)).floatValue():0f;
-                float jitterY=current?((Number)GameAccess.field("viewpoint.render.FrameContext","jitterY",context)).floatValue():0f;
+                float jitterX=current?RenderAccess.jitterX(context):0f;
+                float jitterY=current?RenderAccess.jitterY(context):0f;
                 state.queryScaleX=scaleX; state.queryScaleY=scaleY;
                 state.queryPixelX=viewport[0]+(state.ask.x()+.5f)*scaleX-jitterX;
                 state.queryPixelY=viewport[1]+viewport[3]-(state.ask.y()+.5f)*scaleY-jitterY;
                 program.set("vpIsoPickScale", scaleX, scaleY);
                 program.set("vpIsoPickPixel", state.queryPixelX, state.queryPixelY);
             }
+        }
+    }
+
+    /** Direct handles for per-frame / per-program render-thread fields (no boxed reflection). */
+    private static final class RenderAccess {
+        private static final MethodHandle FRAME, JITTER_X, JITTER_Y, VALUES, FLAGS, MATERIAL, PASS_DRAWS, SHOWN;
+        static {
+            try {
+                var lookup = MethodHandles.lookup();
+                Class<?> wr = GameAccess.type("viewpoint.render.WorldRenderer");
+                Field fFrame = wr.getDeclaredField("frame"); fFrame.setAccessible(true);
+                FRAME = lookup.unreflectGetter(fFrame);
+                Field fJx = FrameContext.class.getDeclaredField("jitterX"); fJx.setAccessible(true);
+                JITTER_X = lookup.unreflectGetter(fJx);
+                Field fJy = FrameContext.class.getDeclaredField("jitterY"); fJy.setAccessible(true);
+                JITTER_Y = lookup.unreflectGetter(fJy);
+                Field fVals = ModelDraws.class.getDeclaredField("values"); fVals.setAccessible(true);
+                VALUES = lookup.unreflectGetter(fVals);
+                Field fFlags = ModelDraws.class.getDeclaredField("flags"); fFlags.setAccessible(true);
+                FLAGS = lookup.unreflectGetter(fFlags);
+                Field fMat = ModelDraws.class.getDeclaredField("material"); fMat.setAccessible(true);
+                MATERIAL = lookup.unreflectGetter(fMat);
+                Class<?> mp = GameAccess.type("viewpoint.render.ModelPass");
+                Field fDraws = mp.getDeclaredField("draws"); fDraws.setAccessible(true);
+                PASS_DRAWS = lookup.unreflectGetter(fDraws).asType(java.lang.invoke.MethodType.methodType(ModelDraws.class, Object.class));
+                var mShown = mp.getDeclaredMethod("shown", ModelDraws.class, int.class); mShown.setAccessible(true);
+                SHOWN = lookup.unreflect(mShown).asType(java.lang.invoke.MethodType.methodType(boolean.class, Object.class, ModelDraws.class, int.class));
+            } catch (ReflectiveOperationException e) { throw new ExceptionInInitializerError(e); }
+        }
+        static FrameContext rendererFrame() {
+            try { return (FrameContext) FRAME.invokeExact(); }
+            catch (Throwable e) { throw new IllegalStateException(e); }
+        }
+        static float jitterX(FrameContext ctx) {
+            try { return (float) JITTER_X.invokeExact(ctx); }
+            catch (Throwable e) { throw new IllegalStateException(e); }
+        }
+        static float jitterY(FrameContext ctx) {
+            try { return (float) JITTER_Y.invokeExact(ctx); }
+            catch (Throwable e) { throw new IllegalStateException(e); }
+        }
+        static float[] modelValues(ModelDraws d) {
+            try { return (float[]) VALUES.invokeExact(d); }
+            catch (Throwable e) { throw new IllegalStateException(e); }
+        }
+        static int[] modelFlags(ModelDraws d) {
+            try { return (int[]) FLAGS.invokeExact(d); }
+            catch (Throwable e) { throw new IllegalStateException(e); }
+        }
+        static int[] modelMaterial(ModelDraws d) {
+            try { return (int[]) MATERIAL.invokeExact(d); }
+            catch (Throwable e) { throw new IllegalStateException(e); }
+        }
+        static ModelDraws passDraws(Object pass) {
+            try { return (ModelDraws) PASS_DRAWS.invokeExact(pass); }
+            catch (Throwable e) { throw new IllegalStateException(e); }
+        }
+        static boolean modelShown(Object pass, ModelDraws d, int index) {
+            try { return (boolean) SHOWN.invokeExact(pass, d, index); }
+            catch (Throwable e) { throw new IllegalStateException(e); }
         }
     }
 

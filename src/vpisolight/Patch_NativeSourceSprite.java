@@ -10,10 +10,10 @@ public final class Patch_NativeSourceSprite {
     @Patch.OnEnter
     public static void enter(@Patch.This IsoSprite sprite,@Patch.Argument(0) Object instance,@Patch.Argument(1) IsoObject object,
             @Patch.Argument(2) float x,@Patch.Argument(3) float y,@Patch.Argument(4) float z,
-            @Patch.Argument(5) IsoDirections direction,@Patch.Local("vpIsoSource") boolean active) {
-        active=IsometricBridge.nativeGroundActive() && !IsometricBridge.capturing() && !IsometricBridge.rendering();
-        if(active)NativeGround.queueSource(NativeSource.sprite(sprite,instance,object,x,y,z,direction));
+            @Patch.Argument(5) IsoDirections direction,@Patch.Argument(10) Object shaper,
+            @Patch.Local("vpIsoSource") int token) {
+        token=NativeGround.queueSprite(sprite,instance,object,x,y,z,direction,shaper);
     }
     @Patch.OnExit(onThrowable=Throwable.class)
-    public static void exit(@Patch.Local("vpIsoSource") boolean active) {if(active)NativeGround.queueSourceEnd();}
+    public static void exit(@Patch.Local("vpIsoSource") int token) {if(token!=0)NativeGround.queueSpriteEnd(token);}
 }
