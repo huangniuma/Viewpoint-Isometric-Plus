@@ -1,9 +1,13 @@
 package vpiso;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
@@ -14,10 +18,15 @@ public final class RotationWater {
     private static final String WATER = "zombie.iso.IsoWater";
     private static final String DATA = "zombie.iso.IsoWater$RenderData";
     private static final String SQUARE = "zombie.iso.IsoGridSquare";
+    private static final String UNIT = "zombie.core.opengl.ShaderUnit";
     private static final Map<Object, List<Batch>> BATCHES = new IdentityHashMap<>();
     private static final ThreadLocal<Batch> DRAWING = new ThreadLocal<>();
-    private static final Pattern ENTRY = Pattern.compile("mainImage\\(\\s*gl_FragColor\\s*,\\s*vec2\\(\\s*gl_FragCoord\\.x\\s*/\\s*WViewport\\.z\\s*,\\s*1\\.0\\s*-\\s*gl_FragCoord\\.y\\s*/\\s*WViewport\\.w\\s*\\)\\s*\\)\\s*;");
+    private static final Set<String> ANNOUNCED = new HashSet<>();
+    private static volatile boolean pzoCacheChecked;
+    private static volatile Field pzoCacheCount, pzoCacheIds, pzoCacheSources;
+    private static final Pattern ENTRY = Pattern.compile("mainImage\\(\\s*[^,]+\\s*,\\s*vec2\\(\\s*gl_FragCoord\\.x\\s*/\\s*WViewport\\.z\\s*,\\s*1\\.0\\s*-\\s*gl_FragCoord\\.y\\s*/\\s*WViewport\\.w\\s*\\)\\s*\\)\\s*;");
     private static final Pattern SURFACE_UV = Pattern.compile("vec2\\s+uv\\s*=\\s*vec2\\(\\s*fragCoord\\.x\\s*\\*\\s*WOffset\\.z\\s*\\*\\s*0\\.0008\\s*,\\s*fragCoord\\.y\\s*\\*\\s*WOffset\\.a\\s*\\*\\s*0\\.0008\\s*\\)\\s*\\+\\s*WOffset\\.xy\\s*\\*\\s*0\\.0008\\s*;");
+    private static final String HEADER_ANCHOR = "uniform float WParamRainIntensity;";
     private static final String GLSL = """
         // VPISO_ROTATED_NATIVE_WATER
         uniform float vpIsoWaterRotation;
@@ -25,14 +34,42 @@ public final class RotationWater {
         uniform vec4 vpIsoWaterNativeX, vpIsoWaterNativeY;
         uniform vec4 vpIsoWaterViewport;
         uniform float vpIsoWaterLevel;
-        vec2 vpIsoWaterSurfaceUV(vec2 fragCoord) {
-          if (vpIsoWaterRotation < 0.5)
-            return vec2(fragCoord.x*WOffset.z*0.0008,fragCoord.y*WOffset.a*0.0008)+WOffset.xy*0.0008;
+        uniform vec2 vpIsoWaterCam;
+        uniform vec2 vpIsoWaterRight;
+        vec3 vpIsoWaterScene() {
           vec2 uv=(gl_FragCoord.xy-vpIsoWaterViewport.xy)/vpIsoWaterViewport.zw;
           vec4 a=vpIsoWaterInverse*vec4(uv*2.0-1.0,-1.0,1.0);
           vec4 b=vpIsoWaterInverse*vec4(uv*2.0-1.0, 1.0,1.0);
           a/=a.w; b/=b.w;
-          vec3 scene=mix(a.xyz,b.xyz,(vpIsoWaterLevel-a.y)/(b.y-a.y));
+          return mix(a.xyz,b.xyz,(vpIsoWaterLevel-a.y)/(b.y-a.y));
+        }
+        vec2 vpIsoWaterWorld() {
+          vec3 scene=vpIsoWaterScene();
+          return vpIsoWaterCam-scene.xz;
+        }
+        vec2 vpIsoWaterToScreen(vec2 w) {
+          if (vpIsoWaterRotation < 0.5) return vec2(w.x-w.y,w.x+w.y)*0.70710678;
+          vec2 downW=vec2(-vpIsoWaterRight.y,vpIsoWaterRight.x);
+          return vec2(dot(w,vpIsoWaterRight),dot(w,downW));
+        }
+        vec2 vpIsoWaterFromScreen(vec2 s) {
+          if (vpIsoWaterRotation < 0.5) return vec2(s.x*0.5+s.y,s.y-s.x*0.5);
+          vec2 downW=vec2(-vpIsoWaterRight.y,vpIsoWaterRight.x);
+          return vpIsoWaterRight*(s.x*0.70710678)+downW*(s.y*1.41421356);
+        }
+        vec2 vpIsoWaterTowardCam() {
+          if (vpIsoWaterRotation < 0.5) return vec2(1.0,1.0);
+          return vec2(-vpIsoWaterRight.y,vpIsoWaterRight.x)*1.41421356;
+        }
+        vec4 vpIsoWaterLight(vec4 l) {
+          if (vpIsoWaterRotation < 0.5) return l;
+          vec2 xz=vpIsoWaterToScreen(vec2(l.x+l.z,l.z-l.x)*0.70710678);
+          return vec4(xz.x,l.y,xz.y,l.w);
+        }
+        vec2 vpIsoWaterSurfaceUV(vec2 fragCoord) {
+          if (vpIsoWaterRotation < 0.5)
+            return vec2(fragCoord.x*WOffset.z*0.0008,fragCoord.y*WOffset.a*0.0008)+WOffset.xy*0.0008;
+          vec3 scene=vpIsoWaterScene();
           vec4 delta=vec4(-scene.x,-scene.z,scene.y/2.4494896,1.0);
           // The native shader's final water coordinates are absolute isometric pixels.
           // Do not convert through another viewport/zoom and apply WOffset a second time.
@@ -41,7 +78,7 @@ public final class RotationWater {
         """;
 
     private record Batch(int start, int end, RotationCamera.Snapshot camera, float plane,
-                         float[] nativeX, float[] nativeY) {}
+                         float[] nativeX, float[] nativeY, float rightX, float rightY) {}
 
     /** Native RenderData.clear marks buffer reuse even after the addon stops producing water. */
     public static void clear(Object data) {
@@ -101,7 +138,12 @@ public final class RotationWater {
             ny[axis] = nativeScreen("YToScreen", x, y, z) - baseY;
         }
         float level = number(GameAccess.field(SQUARE, "z", squares.get(0)));
-        Batch batch = new Batch(start, end, camera, (level - camera.camZ()) * 2.4494896f, nx, ny);
+        Matrix4f view = camera.view();
+        double rx = -view.m00(), ry = -view.m20();
+        double rlen = Math.hypot(rx, ry);
+        float rightX = rlen > 1e-6 ? (float) (rx / rlen) : 0.70710678f;
+        float rightY = rlen > 1e-6 ? (float) (ry / rlen) : -0.70710678f;
+        Batch batch = new Batch(start, end, camera, (level - camera.camZ()) * 2.4494896f, nx, ny, rightX, rightY);
         synchronized (BATCHES) { BATCHES.computeIfAbsent(data, ignored -> new ArrayList<>()).add(batch); }
     }
 
@@ -151,19 +193,189 @@ public final class RotationWater {
         GL20.glUniform4f(GL20.glGetUniformLocation(program, "vpIsoWaterViewport"),
                 viewport[0], viewport[1], viewport[2], viewport[3]);
         GL20.glUniform1f(GL20.glGetUniformLocation(program, "vpIsoWaterLevel"), batch.plane);
+        int camLoc = GL20.glGetUniformLocation(program, "vpIsoWaterCam");
+        if (camLoc >= 0) GL20.glUniform2f(camLoc, batch.camera.camX(), batch.camera.camY());
+        int rightLoc = GL20.glGetUniformLocation(program, "vpIsoWaterRight");
+        if (rightLoc >= 0) GL20.glUniform2f(rightLoc, batch.rightX, batch.rightY);
+    }
+
+    /**
+     * Runs right after ShaderUnit.compile finishes so any loadShaderFile water hook
+     * (such as Real Water) has already emitted its fragment source regardless of load order.
+     */
+    public static void onUnitCompiled(Object unit) {
+        if (unit == null) return;
+        String path = (String) GameAccess.call(UNIT, "getFileName", unit);
+        if (!isWaterFragment(path)) return;
+        int glId = ((Number) GameAccess.call(UNIT, "getGLID", unit)).intValue();
+        if (glId == 0) return;
+        String original = GL20.glGetShaderSource(glId);
+        if (original == null || original.isEmpty()) return;
+        String adapted = rewrite(path, original);
+        if (adapted.equals(original)) return;
+        GL20.glShaderSource(glId, adapted);
+        GL20.glCompileShader(glId);
+        if (GL20.glGetShaderi(glId, GL20.GL_COMPILE_STATUS) == 0) {
+            String log = GL20.glGetShaderInfoLog(glId);
+            System.out.println("[VPISO] rotated water shader adaptation failed for " + path
+                    + "; restoring original shader:\n" + log);
+            GL20.glShaderSource(glId, original);
+            GL20.glCompileShader(glId);
+            return;
+        }
+        syncPzoProgramCache(glId, adapted);
+    }
+
+    /**
+     * If PZO's ProgramCache deferred compilation during ShaderUnit.compile, update its buffered
+     * source string so ProgramCache.load hashes the adapted shader instead of loading a stale binary.
+     */
+    private static void syncPzoProgramCache(int glId, String adapted) {
+        if (!pzoCacheChecked) {
+            try {
+                Class<?> cache = Class.forName("pzopt.ProgramCache", false, RotationWater.class.getClassLoader());
+                Field count = cache.getDeclaredField("count");
+                Field ids = cache.getDeclaredField("ids");
+                Field sources = cache.getDeclaredField("sources");
+                count.setAccessible(true);
+                ids.setAccessible(true);
+                sources.setAccessible(true);
+                pzoCacheCount = count;
+                pzoCacheIds = ids;
+                pzoCacheSources = sources;
+            } catch (Throwable ignored) {
+                pzoCacheCount = null;
+                pzoCacheIds = null;
+                pzoCacheSources = null;
+            }
+            pzoCacheChecked = true;
+        }
+        Field countField = pzoCacheCount, idsField = pzoCacheIds, sourcesField = pzoCacheSources;
+        if (countField == null || idsField == null || sourcesField == null) return;
+        try {
+            int count = countField.getInt(null);
+            int[] ids = (int[]) idsField.get(null);
+            String[] sources = (String[]) sourcesField.get(null);
+            if (ids == null || sources == null) return;
+            int limit = Math.min(count, Math.min(ids.length, sources.length));
+            for (int i = limit - 1; i >= 0; i--) {
+                if (ids[i] == glId) {
+                    sources[i] = adapted;
+                    break;
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static boolean isWaterFragment(String path) {
+        if (path == null) return false;
+        String file = path.replace('\\', '/').toLowerCase(Locale.ROOT);
+        return file.equals("water.frag") || file.equals("water_hq.frag")
+                || file.endsWith("/water.frag") || file.endsWith("/water_hq.frag");
     }
 
     public static String rewrite(String path, String source) {
-        if (source == null || source.contains("VPISO_ROTATED_NATIVE_WATER")) return source;
-        String file = path.replace('\\', '/');
-        if (!file.endsWith("/water.frag") && !file.endsWith("/water_hq.frag")) return source;
-        if (!ENTRY.matcher(source).find()) return source;
-        var surface = SURFACE_UV.matcher(source);
-        if (!surface.find()) return source;
-        String changed = surface.replaceFirst("vec2 uv = vpIsoWaterSurfaceUV(fragCoord);");
-        int main = changed.indexOf("void mainImage");
-        if (main < 0) return source;
-        return changed.substring(0, main) + GLSL + '\n' + changed.substring(main);
+        if (source == null || !isWaterFragment(path)) return source;
+        String changed = source;
+        if (!changed.contains("VPISO_ROTATED_NATIVE_WATER")) {
+            if (!ENTRY.matcher(changed).find()) return source;
+            var surface = SURFACE_UV.matcher(changed);
+            if (!surface.find()) return source;
+            changed = surface.replaceFirst("vec2 uv = vpIsoWaterSurfaceUV(fragCoord);");
+            // Place rotation helpers before WParamRainIntensity so third-party water hooks
+            // that inject functions right after WParamRainIntensity can call them cleanly.
+            int anchor = changed.indexOf(HEADER_ANCHOR);
+            if (anchor < 0) anchor = changed.indexOf("void mainImage");
+            if (anchor < 0) return source;
+            changed = changed.substring(0, anchor) + GLSL + '\n' + changed.substring(anchor);
+        }
+        changed = adaptRealWater(changed);
+        changed = adaptPzoWater(changed);
+        if (!changed.equals(source)) {
+            boolean realWater = changed.contains("VPISO_ROTATED_REAL_WATER");
+            String key = path.replace('\\', '/').toLowerCase(Locale.ROOT) + ":" + realWater;
+            boolean report;
+            synchronized (ANNOUNCED) { report = ANNOUNCED.add(key); }
+            if (report) {
+                System.out.println("[VPISO] rotated water shader adapted: " + path
+                        + " (realWater=" + realWater + ")");
+            }
+        }
+        return changed;
+    }
+
+    /** Guards optional PZO screen-space water passes that assume unrotated gl_FragCoord mapping. */
+    private static String adaptPzoWater(String source) {
+        if (source.contains("VPISO_ROTATED_PZO_WATER")) return source;
+        boolean hasLq = source.contains("void pzLqRead() {");
+        boolean hasCloud = source.contains("float pzCloudWater() {");
+        if (!hasLq && !hasCloud) return source;
+        String s = source;
+        String marker = "// VPISO_ROTATED_PZO_WATER\n";
+        if (hasLq) {
+            s = s.replace("void pzLqRead() {",
+                    marker + "void pzLqRead() {\n\tif (vpIsoWaterRotation > 0.5) return;");
+            marker = "";
+        }
+        if (hasCloud) {
+            s = s.replace("float pzCloudWater() {",
+                    marker + "float pzCloudWater() {\n\tif (vpIsoWaterRotation > 0.5) return 1.0;");
+        }
+        return s;
+    }
+
+    /** Adapts Real Water's world-position decoders, directional vectors, and depth math for rotated 3D view. */
+    private static String adaptRealWater(String source) {
+        if (source.contains("VPISO_ROTATED_REAL_WATER")) return source;
+        boolean hasSurface = source.contains("vec2 rwGround()");
+        boolean hasLake = source.contains("vec2 vxW = vec2(vxV + vxU, vxV - vxU) * 0.5;");
+        if (!hasSurface && !hasLake) return source;
+        String s = source;
+        if (hasSurface) {
+            s = s.replace("vec2 rwGround() {",
+                    "// VPISO_ROTATED_REAL_WATER\nvec2 rwGround() {\n\tif (vpIsoWaterRotation > 0.5) return vpIsoWaterWorld();");
+            s = s.replace("vec2(0.9798 * t)", "(vpIsoWaterTowardCam() * (0.9798 * t))");
+            s = s.replace("vec2(0.9798 * t2)", "(vpIsoWaterTowardCam() * (0.9798 * t2))");
+            s = s.replace("vec2(0.9798 * hit)", "(vpIsoWaterTowardCam() * (0.9798 * hit))");
+            s = s.replace("vec2 sl = vec2(rwSlope.x - rwSlope.y, rwSlope.x + rwSlope.y) * 0.70710678;",
+                    "vec2 sl = vpIsoWaterToScreen(rwSlope);");
+            s = s.replace("vec3 rwNf = normalize(vec3((rwSlope.y - rwSlope.x) * 0.70710678, 1.0, -(rwSlope.x + rwSlope.y) * 0.70710678));",
+                    "vec2 vpRwSlF = vpIsoWaterToScreen(rwSlope); vec3 rwNf = normalize(vec3(-vpRwSlF.x, 1.0, -vpRwSlF.y));");
+            s = s.replace("vec2(-rwSlope.x + rwSlope.y, rwSlope.x + rwSlope.y) * 12.0",
+                    "(vpIsoWaterToScreen(rwSlope) * vec2(-1.41421356, 1.41421356)) * 12.0");
+            s = s.replace("vec2 rwQf = rwP - vec2(0.9 * rwBedM);",
+                    "vec2 rwQf = rwP - vpIsoWaterTowardCam() * (0.9 * rwBedM);");
+            s = s.replace("vec2 rwQ = rwP - vec2(0.49 * rwL2 / 1.6);",
+                    "vec2 rwQ = rwP - vpIsoWaterTowardCam() * (0.49 * rwL2 / 1.6);");
+            s = s.replace("rwD = vDepth - 0.001 + 0.00004 - clamp(rwH, -0.3, 0.3) * 0.0037712;",
+                    "rwD = vpIsoWaterRotation > 0.5 ? vDepth : (vDepth - 0.001 + 0.00004 - clamp(rwH, -0.3, 0.3) * 0.0037712);");
+            s = s.replace("float rwL = (rwBack - rwD) / 0.0023570226;",
+                    "float vpRwDepthK = vpIsoWaterRotation > 0.5 ? 0.0019497 : 0.0023570226;\n\tfloat rwL = (rwBack - rwD) / vpRwDepthK;");
+            s = s.replace("float rwL2 = (texture2D(RwDepth, rwUV2).r - rwD) / 0.0023570226;",
+                    "float rwL2 = (texture2D(RwDepth, rwUV2).r - rwD) / vpRwDepthK;");
+            s = s.replace("float k = 0.0023570226;",
+                    "float k = vpIsoWaterRotation > 0.5 ? 0.0019497 : 0.0023570226;");
+            s = s.replace("float d0 = vDepth - 0.001 - clamp(rwH, -0.3, 0.3) * 0.0037712;",
+                    "float d0 = vpIsoWaterRotation > 0.5 ? vDepth : (vDepth - 0.001 - clamp(rwH, -0.3, 0.3) * 0.0037712);");
+            s = s.replace("vec2 s = vec2(2.0 * (o.x - o.y), o.x + o.y) * k;",
+                    "vec2 s = (vpIsoWaterToScreen(o) * vec2(2.82842712, 1.41421356)) * k;");
+            s = s.replace("rwGlLight(RwGlSun,", "rwGlLight(vpIsoWaterLight(RwGlSun),");
+            s = s.replace("rwGlLight(RwGlMoon,", "rwGlLight(vpIsoWaterLight(RwGlMoon),");
+            s = s.replace("dot(RwGlSun.xyz, -v)", "dot(vpIsoWaterLight(RwGlSun).xyz, -v)");
+            s = s.replace("dot(RwGlMoon.xyz, -v)", "dot(vpIsoWaterLight(RwGlMoon).xyz, -v)");
+        }
+        if (hasLake) {
+            String marker = hasSurface ? "" : "// VPISO_ROTATED_REAL_WATER\n\t";
+            s = s.replace("vec2 vxW = vec2(vxV + vxU, vxV - vxU) * 0.5;",
+                    marker + "vec2 vxW = vpIsoWaterRotation > 0.5 ? vpIsoWaterWorld() : vec2(vxV + vxU, vxV - vxU) * 0.5;");
+            s = s.replace("vec2 vxB = vxP - vec2(0.9) * vxDepth + vxBend;",
+                    "vec2 vxB = vxP - vpIsoWaterTowardCam() * (0.9 * vxDepth) + vxBend;");
+            s = s.replace("vec2 vxBend = vec2(gm.x * 0.5 + gm.z, gm.z - gm.x * 0.5) * vxDepth * 1.5;",
+                    "vec2 vxBend = vpIsoWaterFromScreen(vec2(gm.x, gm.z)) * vxDepth * 1.5;");
+            s = s.replace("vec2 dir = vec2(n.x * 0.5 + n.z, n.z - n.x * 0.5) * 0.6 - 0.9;",
+                    "vec2 dir = vpIsoWaterFromScreen(vec2(n.x, n.z)) * 0.6 - vpIsoWaterTowardCam() * 0.9;");
+        }
+        return s;
     }
 
     private static void vector(int program, String name, float[] value) {

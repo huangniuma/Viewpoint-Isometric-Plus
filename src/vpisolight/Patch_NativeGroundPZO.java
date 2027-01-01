@@ -7,6 +7,9 @@ import me.zed_0xff.zombie_buddy.Patch;
 public final class Patch_NativeGroundPZO {
     @Patch.OnExit
     public static void exit(@Patch.Argument(0) String path, @Patch.Return(readOnly=false) String source) {
-        if (vpiso.Main.compatible || NativeGroundShaders.bootstrap(path)) source = NativeGroundShaders.rewrite(path, source);
+        if (vpiso.Main.compatible || NativeGroundShaders.bootstrap(path)) {
+            source = NativeGroundShaders.rewrite(path, source);
+            if (vpiso.Main.compatible) source = RotationWater.rewrite(path, source);
+        }
     }
 }

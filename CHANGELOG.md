@@ -1,3 +1,25 @@
+# 0.3.6
+
+## 中文
+
+- **动态流云阴影与阳光穿透光束（丁达尔效应）**：为经典等距与 3D 模型模式加入实时双层 FBM 动态云影（默认开启，可调强度）与可选阳光穿透云层光束（阴影页可独立开关与调强）；自动匹配原版天气云量，室内与夜晚零误染。
+- **水面光影增强与 Real Water 完整兼容**：经典等距水面支持建筑/树木动态投射阴影、流云阴影与阳光光束，并强化 VP 水面反射与高光；安装 **Real Water** 时自动避让不覆盖原水面，且修复**开启旋转视角后 Real Water 水面停留在未旋转位置**的问题（兼容同时启用 `VPIsometricLighting`、`VPIsometric3D` 与 PZO 着色器磁盘缓存）。
+- **3D 模型树木与树影彻底对齐**：修复 3D 模式下树木贴图相对 Viewpoint 3D 树影整体下偏与旋转错位的问题，并补齐起伏地形（`FarRelief`）高度同步，任意角度与地形下树干底部均精准落在树影根部。
+- **旋转视角枪械弹道修复**：修复开启视角旋转后枪械子弹轨迹与弹道线偏离准星的问题，任意旋转角度下均与准星方向一致。
+- **经典等距阴影纯净度与性能优化**：消除经典等距下残影与接影误染；新增太阳/大气 LUT 与天气贴图 GPU 缓存、跳过原版冗余角色阴影准备与重复云层绘制，并提供独立渲染异常隔离保护；同时在创意工坊与 GitHub 补充实机动态封面与功能展示动图。
+
+两个组件请一起更新，按原来的组合启用。只想要经典光影可单开「Viewpoint 等距增强」。两个都启用时，组件之间无需指定先后顺序。完全退出并重启游戏，按 Delete → 选项 → Viewpoint 等距增强。原有偏好会保留。
+
+## English
+
+- **Moving Cloud Shadows & Sunbeams (God Rays)**: Added live dual-layer FBM moving cloud shadows (enabled by default with adjustable intensity) and optional cloud-break sunbeams across both classic isometric and 3D model views, automatically synced to weather cloudiness with zero indoor or night bleed.
+- **Water Lighting & Full Real Water Compatibility**: Classic isometric water now receives building/tree cast shadows, cloud shadows, and sunbeams, with enhanced VP water reflections and glints. Automatically yields to **Real Water** when active, and fixes **Real Water staying frozen at its unrotated screen position under camera rotation** (including full compatibility with `VPIsometricLighting` + `VPIsometric3D` + PZO shader cache).
+- **3D Model Mode Tree & Shadow Alignment**: Fixed 3D tree billboards sitting offset below and orbiting around their Viewpoint 3D shadows, and propagated `FarRelief` terrain elevation so every tree trunk and root skirt stays locked to its shadow across all yaws and hills.
+- **Rotated Camera Weapon Ballistics Fix**: Fixed rotated-camera firearm aim vectors, projectile trajectories, and tracer lines so shots track the crosshair accurately at any rotation angle.
+- **Classic Shadow Clarity & Performance**: Eliminated classic isometric shadow ghosting/smearing, added GPU caching for atmosphere/weather LUTs, skipped redundant vanilla shadow-prep and cloud-layer overdraw, added per-pass fault isolation, and added live animated preview GIFs to Steam Workshop and GitHub.
+
+Update both modules together and keep your preferred combination enabled. For classic effects alone, enable Viewpoint Isometric Plus. If you enable both modules, either order works. Restart the game completely, then press Delete → Options → Viewpoint Isometric Plus. Your preferences carry over.
+
 # 0.3.5
 
 ## 中文

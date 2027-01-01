@@ -155,7 +155,7 @@ public final class NativeSpriteShadows {
         }
     }
 
-    private static boolean suppress() {
+    public static boolean suppress() {
         return selected && ACTIVE_SCOPES.get() != 0 && SCOPE.get() != 0 && !IsometricBridge.capturing() && !IsometricBridge.rendering();
     }
 

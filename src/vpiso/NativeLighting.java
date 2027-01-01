@@ -21,7 +21,9 @@ public final class NativeLighting {
     private static final Pattern INCLUDE=Pattern.compile("^\\s*#include\\s+\"([^\"]+)\"\\s*$");
     private static final Pattern LAMP_VISIBILITY=Pattern.compile("\\bfloat\\s+lampVisibility\\s*\\(");
     private static final Pattern SHADE_SHARED=Pattern.compile("\\bvec3\\s+shadeShared\\s*\\(([^)]*)\\)");
-    private static final int[] UNITS={0,5,6,14,18,21,30,49,95,96,97,98,101,102,103,110,111,130,131,152};
+    private static final int[] UNITS={0,5,6,14,18,21,30,49,95,96,97,98,101,102,103,110,111,130,131,152,NativeCloudShadows.UNIT};
+    // Exact GL target bits touched per unit (1=2D, 2=2D_ARRAY, 4=3D); unit 0 may host any upload target.
+    private static final int[] UNIT_TARGETS={7,1,2,1,4,3,2,2,4,4,1,1,1,1,1,2,1,1,1,4,1};
     private static final int[] PIXEL_STATE={GL11.GL_PACK_ALIGNMENT,GL11.GL_PACK_ROW_LENGTH,
             GL11.GL_PACK_SKIP_ROWS,GL11.GL_PACK_SKIP_PIXELS,GL11.GL_PACK_SWAP_BYTES,GL11.GL_PACK_LSB_FIRST,
             GL12.GL_PACK_IMAGE_HEIGHT,GL12.GL_PACK_SKIP_IMAGES,GL11.GL_UNPACK_ALIGNMENT,
@@ -39,6 +41,39 @@ public final class NativeLighting {
         return args;
     }
     private static long sequence;
+    // Render-thread GPU pass cache for AirLuts (4 FBO passes) and WeatherMap + CloudShadowMap (2x 512^2 passes).
+    private static final int MAX_CACHE_SKIPS = 16;
+    private static Object airCacheTarget, airCachePack;
+    private static float[] airCacheLive;
+    private static float airSunX, airSunY, airSunZ, airSunR, airSunG, airSunB, airSunStr;
+    private static float airFogR, airFogG, airFogB, airSkyR, airSkyG, airSkyB;
+    private static float airOvercast, airRain, airSnow, airEyeSky, airDayFrac, airExp;
+    private static double airOriginY;
+    private static int airSkips;
+    private static Object weatherCacheTarget, weatherCachePack;
+    private static float[] weatherCacheLive;
+    private static boolean weatherCacheCloudMap;
+    private static float wSunX, wSunY, wSunZ, wSunStr, wCloudCover, wOvercast, wRain, wSnow, wWindX, wWindZ, wCloudTime;
+    private static double wCarriedX, wCarriedZ;
+    private static long wGridX, wGridY, wGridZ;
+    private static int weatherSkips;
+    private static long statAirDraws, statAirSkips, statWeatherDraws, statWeatherSkips;
+
+    public static void invalidateCaches() {
+        airCacheTarget = null;
+        airCachePack = null;
+        airCacheLive = null;
+        airSkips = 0;
+        weatherCacheTarget = null;
+        weatherCachePack = null;
+        weatherCacheLive = null;
+        weatherSkips = 0;
+    }
+    public static void resetCacheStats() { statAirDraws = statAirSkips = statWeatherDraws = statWeatherSkips = 0L; }
+    public static long airLutsDraws() { return statAirDraws; }
+    public static long airLutsSkips() { return statAirSkips; }
+    public static long weatherMapDraws() { return statWeatherDraws; }
+    public static long weatherMapSkips() { return statWeatherSkips; }
 
     public static String fragment(String base) {
         ShaderPacks.Active active=GlProgram.pack();
@@ -95,11 +130,19 @@ public final class NativeLighting {
             #define VIEWPOINT_SCENE_ORIGIN
             uniform vec3 uSceneOrigin;
             #endif
+            """ + NativeCloudShadows.GLSL + """
             float vpIsoLampEvaluation=0.0;
             float vpIsoReceiverOutdoors=0.0;
+            float vpIsoLastOutdoors=0.0;
+            float vpIsoLastSunLit=1.0;
             float lampVisibility(int i,vec3 pos,vec3 n);
             """+expansion.expand("constants.glsl")+expansion.expand("lib/sun.glsl")
                 +expansion.expand("lib/spots.glsl")+expansion.expand("lib/shade.glsl")+expansion.expand("lib/near_light.glsl")+"""
+            float vpIsoSunStability() {
+              // Smooth dawn/dusk/horizon fade prevents 1-frame shadow pop near sunStrength=0.02
+              // or extreme horizon stretching; equals exactly 1.0 for normal daytime/moonlit angles.
+              return smoothstep(0.02, 0.07, uSunStrength) * smoothstep(0.025, 0.09, uSunDir.y);
+            }
             vec3 vpIsoSpotLight(vec3 pos,vec3 n,float amount) {
               vec3 sum=vec3(0.0);
               if(vpIsoSpotsOn==0)return sum;
@@ -153,7 +196,7 @@ public final class NativeLighting {
               return texelFetch(vpIsoNativeRegions,square,0).g>.5;
             }
             vec3 vpIsoLightingRatio(vec3 pos,vec3 n,float outdoors,float ownerBase,vec3 solarPos) {
-              float sunAmount=shadowsOn!=0?clamp(shadowStrength,0.0,1.0):0.0;
+              float sunAmount=shadowsOn!=0?clamp(shadowStrength,0.0,1.0)*vpIsoSunStability():0.0;
               float lampAmount=vpIsoLampsOn!=0?clamp(vpIsoLampStrength,0.0,1.0):0.0;
               float spotAmount=vpIsoSpotsOn!=0?clamp(shadowStrength,0.0,1.0):0.0;
               if(sunAmount==0.0 && lampAmount==0.0 && spotAmount==0.0)return vec3(1.0);
@@ -168,9 +211,25 @@ public final class NativeLighting {
               outdoors=outdoors>0.5?1.0:0.0;
               bool lampsOn=found && lampAmount>0.0 && uLightCount>0;
               float referenceLit=0.0,actualLit=0.0;
-              if(vpIsoReceivesSun(pos,n,outdoors,ownerBase) && uSunStrength>0.0 && dot(n,uSunDir)>0.0) {
-                referenceLit=smoothstep(0.0,0.3,dot(n,uSunDir))*cloudShadow(solarPos);
-                actualLit=sunAmount>0.0 && referenceLit>0.0?sunlit(solarPos,n,vpIsoLightingEye,false):referenceLit;
+              bool receivesSun=vpIsoReceivesSun(pos,n,outdoors,ownerBase);
+              if(receivesSun) vpIsoLastOutdoors=1.0;
+              if(receivesSun && uSunStrength>0.0 && dot(n,uSunDir)>0.0) {
+                float facingTerm=smoothstep(0.0,0.3,dot(n,uSunDir));
+                float packCloud=cloudShadow(solarPos);
+                referenceLit=vpIsoCloudShadowsOn!=0?facingTerm:facingTerm*packCloud;
+                if(sunAmount>0.0 && referenceLit>0.0) {
+                  float baseLit=sunlit(solarPos,n,vpIsoLightingEye,false);
+                  if(vpIsoCloudShadowsOn!=0) {
+                    float isoCloud=vpIsoCloudFactor(solarPos);
+                    float combinedCloud=min(packCloud,isoCloud);
+                    actualLit=packCloud>1.0e-4?(baseLit/packCloud)*combinedCloud:baseLit;
+                  } else {
+                    actualLit=baseLit;
+                  }
+                } else {
+                  actualLit=referenceLit;
+                }
+                if(facingTerm>1.0e-4) vpIsoLastSunLit=clamp(actualLit/facingTerm,0.0,1.0);
               }
               if(!lampsOn && (spotAmount==0.0 || uSpotCount==0) && referenceLit==actualLit)return vec3(1.0);
               vec3 reference=vpIsoIllumination(pos,n,grid.rgb,outdoors,skyShare,referenceLit,lampsOn,0.0);
@@ -213,11 +272,12 @@ public final class NativeLighting {
             vec3 vpIsoRelightFloor(vec3 original,vec3 base,vec3 pos) {
               vec4 grid;float skyShare;
               if(!vpIsoGrid(pos,vec3(0,1,0),pos.y,grid,skyShare))return original;
-              float sunAmount=shadowsOn!=0?clamp(shadowStrength,0.0,1.0):0.0;
+              float sunAmount=shadowsOn!=0?clamp(shadowStrength,0.0,1.0)*vpIsoSunStability():0.0;
               float lampAmount=vpIsoLampsOn!=0 && uLightCount>0?clamp(vpIsoLampStrength,0.0,1.0):0.0;
               float spotAmount=vpIsoSpotsOn!=0?clamp(shadowStrength,0.0,1.0):0.0;
               float outdoors=grid.a>.5?1.0:0.0;
               bool receivesSun=vpIsoReceivesSun(pos,vec3(0,1,0),outdoors,pos.y);
+              if(receivesSun) vpIsoLastOutdoors=1.0;
               if(!receivesSun)sunAmount=0.0;
               if(outdoors<.5) {
                 bool ownedLamp=false;
@@ -229,7 +289,18 @@ public final class NativeLighting {
               }
               float amount=max(max(sunAmount,lampAmount),spotAmount);
               if(amount<=0.0)return original;
-              float lit=receivesSun && uSunStrength>0.0 && uSunDir.y>0.0?sunlit(pos,vec3(0,1,0),vpIsoLightingEye,false):0.0;
+              float lit=0.0;
+              if(receivesSun && uSunStrength>0.0 && uSunDir.y>0.0) {
+                float baseLit=sunlit(pos,vec3(0,1,0),vpIsoLightingEye,false);
+                if(vpIsoCloudShadowsOn!=0) {
+                  float packCloud=cloudShadow(pos);
+                  float combinedCloud=min(packCloud,vpIsoCloudFactor(pos));
+                  lit=packCloud>1.0e-4?(baseLit/packCloud)*combinedCloud:baseLit;
+                } else {
+                  lit=baseLit;
+                }
+                vpIsoLastSunLit=clamp(lit/max(smoothstep(0.0,0.3,uSunDir.y),1.0e-4),0.0,1.0);
+              }
               vec3 desired=vpIsoIllumination(pos,vec3(0,1,0),grid.rgb,outdoors,skyShare,
                                             lit,lampAmount>0.0,1.0);
               spotOpen=skyShare;
@@ -352,9 +423,10 @@ public final class NativeLighting {
             previousContext=GameAccess.field(FRAME,"current",null);
             for(int i=0;i<UNITS.length;i++) {
                 GL13.glActiveTexture(GL13.GL_TEXTURE0+UNITS[i]);
-                textures[i][0]=GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-                textures[i][1]=GL11.glGetInteger(GL30.GL_TEXTURE_BINDING_2D_ARRAY);
-                textures[i][2]=GL11.glGetInteger(GL12.GL_TEXTURE_BINDING_3D);
+                int mask=UNIT_TARGETS[i];
+                if((mask&1)!=0)textures[i][0]=GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+                if((mask&2)!=0)textures[i][1]=GL11.glGetInteger(GL30.GL_TEXTURE_BINDING_2D_ARRAY);
+                if((mask&4)!=0)textures[i][2]=GL11.glGetInteger(GL12.GL_TEXTURE_BINDING_3D);
                 textures[i][3]=GL30.glGetIntegeri(GL33.GL_SAMPLER_BINDING,UNITS[i]);
             }
             GL13.glActiveTexture(active);
@@ -403,6 +475,8 @@ public final class NativeLighting {
                 GameAccess.call("viewpoint.render.NearLight","update",near,ARGS_SCENE,scene);
                 GameAccess.call("viewpoint.render.FloorPlan","update",plan,argsPlan(),scene.floorPlan);
                 GameAccess.staticCall("viewpoint.render.LiveOptions","frame");
+                Object activePack=GlProgram.pack();
+                float[] liveOptions=ShaderPacks.live();
                 if(context.pipeline.clouds) {
                     if(!uploaded(cloudNoise,"viewpoint.render.CloudNoise","read","failed"))return;
                     call("viewpoint.render.CloudNoise","bind",cloudNoise);
@@ -410,15 +484,27 @@ public final class NativeLighting {
                 if(context.pipeline.atmosphere) {
                     if(!uploaded(air,"viewpoint.render.AirLuts","made","failed"))return;
                     call("viewpoint.render.AirLuts","bind",air);
-                    for(String field:AIR_FIELDS)
-                        helper(air,"viewpoint.render.AirLuts",field);
-                    GameAccess.call("viewpoint.render.AirLuts","draw",air,ARGS_CONTEXT,context);
+                    if(needsAirDraw(air,activePack,liveOptions)) {
+                        for(String field:AIR_FIELDS)
+                            helper(air,"viewpoint.render.AirLuts",field);
+                        GameAccess.call("viewpoint.render.AirLuts","draw",air,ARGS_CONTEXT,context);
+                        recordAirDraw(air,activePack,liveOptions);
+                        statAirDraws++;
+                    } else {
+                        statAirSkips++;
+                    }
                 }
                 if(context.pipeline.clouds) {
-                    helper(weather,"viewpoint.render.WeatherMap","program");
-                    Object shadow=GameAccess.field("viewpoint.render.WeatherMap","shadow",weather);
-                    helper(shadow,"viewpoint.render.CloudShadowMap","program");
-                    GameAccess.call("viewpoint.render.WeatherMap","draw",weather,ARGS_CONTEXT,context);
+                    if(needsWeatherDraw(weather,activePack,liveOptions)) {
+                        helper(weather,"viewpoint.render.WeatherMap","program");
+                        Object shadow=GameAccess.field("viewpoint.render.WeatherMap","shadow",weather);
+                        helper(shadow,"viewpoint.render.CloudShadowMap","program");
+                        GameAccess.call("viewpoint.render.WeatherMap","draw",weather,ARGS_CONTEXT,context);
+                        recordWeatherDraw(weather,activePack,liveOptions);
+                        statWeatherDraws++;
+                    } else {
+                        statWeatherSkips++;
+                    }
                 }
                 ready=true;
             } finally {
@@ -427,6 +513,58 @@ public final class NativeLighting {
                 GL30.glBindVertexArray(vao);GL20.glUseProgram(program);GL13.glActiveTexture(active);
             }
         }
+
+        private boolean needsAirDraw(Object target,Object pack,float[] live) {
+            if(airCacheTarget!=target || airCachePack!=pack || airCacheLive!=live || airSkips>=MAX_CACHE_SKIPS) return true;
+            float exp=((Number)GameAccess.field("viewpoint.render.AirLuts","exposure",target)).floatValue();
+            if(exp!=airExp) return true;
+            if(Math.abs(scene.originY-airOriginY)>0.05) return true;
+            if(differs(scene.sunX,airSunX,1.5e-3f) || differs(scene.sunY,airSunY,1.5e-3f) || differs(scene.sunZ,airSunZ,1.5e-3f)
+                    || differs(scene.sunR,airSunR,1.5e-3f) || differs(scene.sunG,airSunG,1.5e-3f) || differs(scene.sunB,airSunB,1.5e-3f)
+                    || differs(scene.sunStrength,airSunStr,1.5e-3f)
+                    || differs(scene.fogR,airFogR,1.5e-3f) || differs(scene.fogG,airFogG,1.5e-3f) || differs(scene.fogB,airFogB,1.5e-3f)
+                    || differs(scene.skyR,airSkyR,1.5e-3f) || differs(scene.skyG,airSkyG,1.5e-3f) || differs(scene.skyB,airSkyB,1.5e-3f)
+                    || differs(scene.overcast,airOvercast,1.5e-3f) || differs(scene.rain,airRain,1.5e-3f) || differs(scene.snow,airSnow,1.5e-3f)
+                    || differs(scene.eyeSky,airEyeSky,1.5e-3f) || differs(scene.dayFraction,airDayFrac,1.5e-3f)) return true;
+            airSkips++;
+            return false;
+        }
+        private void recordAirDraw(Object target,Object pack,float[] live) {
+            airCacheTarget=target; airCachePack=pack; airCacheLive=live; airSkips=0;
+            airExp=((Number)GameAccess.field("viewpoint.render.AirLuts","exposure",target)).floatValue();
+            airOriginY=scene.originY;
+            airSunX=scene.sunX; airSunY=scene.sunY; airSunZ=scene.sunZ;
+            airSunR=scene.sunR; airSunG=scene.sunG; airSunB=scene.sunB; airSunStr=scene.sunStrength;
+            airFogR=scene.fogR; airFogG=scene.fogG; airFogB=scene.fogB;
+            airSkyR=scene.skyR; airSkyG=scene.skyG; airSkyB=scene.skyB;
+            airOvercast=scene.overcast; airRain=scene.rain; airSnow=scene.snow;
+            airEyeSky=scene.eyeSky; airDayFrac=scene.dayFraction;
+        }
+        private boolean needsWeatherDraw(Object target,Object pack,float[] live) {
+            if(weatherCacheTarget!=target || weatherCachePack!=pack || weatherCacheLive!=live
+                    || weatherCacheCloudMap!=context.pipeline.cloudShadowMap || weatherSkips>=MAX_CACHE_SKIPS) return true;
+            long gx=(long)Math.floor(scene.originX/16.0), gy=(long)Math.floor(scene.originY/16.0), gz=(long)Math.floor(scene.originZ/16.0);
+            if(gx!=wGridX || gy!=wGridY || gz!=wGridZ) return true;
+            if(Math.abs(context.cloudCarriedX-wCarriedX)>=4.0 || Math.abs(context.cloudCarriedZ-wCarriedZ)>=4.0) return true;
+            if(differs(context.cloudTime,wCloudTime,0.15f)) return true;
+            if(differs(scene.sunX,wSunX,2.0e-3f) || differs(scene.sunY,wSunY,2.0e-3f) || differs(scene.sunZ,wSunZ,2.0e-3f)
+                    || differs(scene.sunStrength,wSunStr,2.0e-3f) || differs(scene.cloudCover,wCloudCover,2.0e-3f)
+                    || differs(scene.overcast,wOvercast,2.0e-3f) || differs(scene.rain,wRain,2.0e-3f) || differs(scene.snow,wSnow,2.0e-3f)
+                    || differs(scene.windX,wWindX,5.0e-3f) || differs(scene.windZ,wWindZ,5.0e-3f)) return true;
+            weatherSkips++;
+            return false;
+        }
+        private void recordWeatherDraw(Object target,Object pack,float[] live) {
+            weatherCacheTarget=target; weatherCachePack=pack; weatherCacheLive=live;
+            weatherCacheCloudMap=context.pipeline.cloudShadowMap; weatherSkips=0;
+            wGridX=(long)Math.floor(scene.originX/16.0); wGridY=(long)Math.floor(scene.originY/16.0); wGridZ=(long)Math.floor(scene.originZ/16.0);
+            wCarriedX=context.cloudCarriedX; wCarriedZ=context.cloudCarriedZ;
+            wCloudTime=context.cloudTime;
+            wSunX=scene.sunX; wSunY=scene.sunY; wSunZ=scene.sunZ; wSunStr=scene.sunStrength;
+            wCloudCover=scene.cloudCover; wOvercast=scene.overcast; wRain=scene.rain; wSnow=scene.snow;
+            wWindX=scene.windX; wWindZ=scene.windZ;
+        }
+        private static boolean differs(float a,float b,float eps) { return Math.abs(a-b)>eps; }
 
         private boolean uploaded(Object target,String type,String data,String failure) {
             if((Boolean)GameAccess.field(type,"uploaded",target))return true;
@@ -462,6 +600,9 @@ public final class NativeLighting {
             if(program.has("uLight"))program.sampler("uLight",5);
             if(program.has("uCloudShadow"))program.sampler("uCloudShadow",130);
             if(program.has("uWeatherNoise"))program.sampler("uWeatherNoise",131);
+            if(program.has("vpIsoCloudField"))program.sampler("vpIsoCloudField",NativeCloudShadows.UNIT);
+            if(program.has("vpIsoCloudShadowsOn"))program.setInt("vpIsoCloudShadowsOn",0);
+            if(program.has("vpIsoSunbeamsOn"))program.setInt("vpIsoSunbeamsOn",0);
             if(!ready())return;
             apply(program);
             GameAccess.call("viewpoint.render.ShadowPass","sunUniforms",shadows,
@@ -496,9 +637,11 @@ public final class NativeLighting {
             for(int i=0;i<PIXEL_STATE.length;i++)GL11.glPixelStorei(PIXEL_STATE[i],pixel[i]);
             for(int i=0;i<UNITS.length;i++) {
                 GL13.glActiveTexture(GL13.GL_TEXTURE0+UNITS[i]);
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D,textures[i][0]);
-                GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY,textures[i][1]);
-                GL11.glBindTexture(GL12.GL_TEXTURE_3D,textures[i][2]);GL33.glBindSampler(UNITS[i],textures[i][3]);
+                int mask=UNIT_TARGETS[i];
+                if((mask&1)!=0)GL11.glBindTexture(GL11.GL_TEXTURE_2D,textures[i][0]);
+                if((mask&2)!=0)GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY,textures[i][1]);
+                if((mask&4)!=0)GL11.glBindTexture(GL12.GL_TEXTURE_3D,textures[i][2]);
+                GL33.glBindSampler(UNITS[i],textures[i][3]);
             }
             GL13.glActiveTexture(active);context.scene=null;
             FREE.addFirst(scratch);

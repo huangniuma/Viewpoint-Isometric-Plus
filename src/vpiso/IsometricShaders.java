@@ -224,6 +224,7 @@ public final class IsometricShaders {
                     + "  if (vpIsoRainSheltered(paniniFrame(vUv))) fragColor = vec4(0.0);",path);
             changed = addNativeHeader(changed,NativeWeather.GLSL);
         } else if (path.equals("lib/sun.glsl")) {
+            changed = NativeCloudShadows.GLSL + changed;
             changed = replaceExactlyOnce(changed, "bool sunMap(int c) {",
                 "bool sunMap(int c) {\n  if (vpIsoModels > 0.5 && c >= vpIsoShadowLayers) return false;", path);
             changed = replaceExactlyOnce(changed,
@@ -232,8 +233,14 @@ public final class IsometricShaders {
                 + "  if (vpIsoModels > 0.5) {\n"
                 + "    lit = mix(1.0, lit, vpIsoShadowAmount(pos));\n"
                 + "  }", path);
+            changed = replaceExactlyOnce(changed,
+                "return lit * smoothstep(0.0, 0.3, facing) * cloudShadow(pos);",
+                "float vpIsoPackCloud = cloudShadow(pos);\n"
+                + "  float vpIsoCloud = (vpIsoModels > 0.5 && vpIsoCloudShadowsOn != 0) ? min(vpIsoPackCloud, vpIsoCloudFactor(pos)) : vpIsoPackCloud;\n"
+                + "  return lit * smoothstep(0.0, 0.3, facing) * vpIsoCloud;", path);
             changed = replaceExactlyOnce(changed, "float clouds = cloudShadow(p);",
                 "float clouds = cloudShadow(p);\n"
+                + "  if (vpIsoModels > 0.5 && vpIsoCloudShadowsOn != 0) clouds = min(clouds, vpIsoCloudFactor(p));\n"
                 + "  if (vpIsoModels > 0.5 && vpIsoShadowAmount(p) <= 0.0) return clouds;", path);
             changed = replaceExactlyOnce(changed, "return clouds * (z >= 1.0 ? 1.0 : shadowTap(c, vec3(sc.xy, z)));",
                 "float lit = z >= 1.0 ? 1.0 : shadowTap(c, vec3(sc.xy, z));\n"
@@ -247,6 +254,15 @@ public final class IsometricShaders {
             }
             changed = changed.replace("uShadowMaps[c].z",
                 "(uShadowMaps[c].z * (vpIsoModels > 0.5 ? vpIsoShadowSoftness : 1.0))");
+        }
+        if (path.equals("light.frag")) {
+            changed = addNativeHeader(changed, NativeCloudShadows.GLSL + NativeSunbeams.GLSL);
+            changed = replaceExactlyOnce(changed, "fragColor = vec4(full, 1.0);",
+                    "if (vpIsoModels > 0.5 && vpIsoSunbeamsOn != 0 && uDebugView == 0) {\n"
+                    + "    vec3 vpIsoBeamEye = normalize(uEye - pos);\n"
+                    + "    full += vpIsoSunbeam(pos, vpIsoBeamEye, light.a, lit);\n"
+                    + "  }\n"
+                    + "  fragColor = vec4(full, 1.0);", path);
         }
         if (DISTANCE_CLIENTS.contains(path)) {
             changed = distanceCalls(changed, EYE_DISTANCE);
@@ -359,9 +375,9 @@ public final class IsometricShaders {
             BIT_NATIVE_WATER = 1 << 11, BIT_SHADOW_STR = 1 << 12, BIT_SHADOW_DIST = 1 << 13,
             BIT_SHADOW_SOFT = 1 << 14, BIT_SHADOW_LAYERS = 1 << 15, BIT_STYLE_ON = 1 << 16,
             BIT_STYLE_STR = 1 << 17, BIT_STYLE_EXP = 1 << 18, BIT_STYLE_SAT = 1 << 19,
-            BIT_STYLE_CON = 1 << 20;
+            BIT_STYLE_CON = 1 << 20, BIT_CLOUD_SHADOWS = 1 << 21, BIT_SUNBEAMS = 1 << 22;
     private static final int MODEL_BITS = BIT_SHADOW_STR | BIT_SHADOW_DIST | BIT_SHADOW_SOFT | BIT_SHADOW_LAYERS
-            | BIT_STYLE_ON | BIT_STYLE_STR | BIT_STYLE_EXP | BIT_STYLE_SAT | BIT_STYLE_CON;
+            | BIT_STYLE_ON | BIT_STYLE_STR | BIT_STYLE_EXP | BIT_STYLE_SAT | BIT_STYLE_CON | BIT_CLOUD_SHADOWS | BIT_SUNBEAMS;
     private record ProgramMask(GlProgram program, int mask) {}
     private static final java.util.WeakHashMap<GlProgram, Integer> PROGRAM_MASKS = new java.util.WeakHashMap<>();
     private static volatile ProgramMask lastProgramMask;
@@ -397,6 +413,8 @@ public final class IsometricShaders {
                 if (program.has("vpIsoStyleExposure")) mask |= BIT_STYLE_EXP;
                 if (program.has("vpIsoStyleSaturation")) mask |= BIT_STYLE_SAT;
                 if (program.has("vpIsoStyleContrast")) mask |= BIT_STYLE_CON;
+                if (program.has("vpIsoCloudShadowsOn")) mask |= BIT_CLOUD_SHADOWS;
+                if (program.has("vpIsoSunbeamsOn")) mask |= BIT_SUNBEAMS;
                 PROGRAM_MASKS.put(program, mask);
             }
         }
@@ -448,6 +466,16 @@ public final class IsometricShaders {
             if ((mask & BIT_STYLE_EXP) != 0) program.set("vpIsoStyleExposure", effects.exposure());
             if ((mask & BIT_STYLE_SAT) != 0) program.set("vpIsoStyleSaturation", effects.saturation());
             if ((mask & BIT_STYLE_CON) != 0) program.set("vpIsoStyleContrast", effects.contrast());
+            if ((mask & BIT_CLOUD_SHADOWS) != 0) {
+                NativeCloudShadows.applyUniforms(program,
+                        (effects.needsCloudShadows() || effects.needsSunbeams()) ? IsometricBridge.renderCloudShadows() : null);
+            }
+            if ((mask & BIT_SUNBEAMS) != 0) {
+                NativeSunbeams.applyUniforms(program, effects.needsSunbeams() ? IsometricBridge.renderSunbeams() : null);
+            }
+        } else {
+            if ((mask & BIT_CLOUD_SHADOWS) != 0) NativeCloudShadows.applyUniforms(program, null);
+            if ((mask & BIT_SUNBEAMS) != 0) NativeSunbeams.applyUniforms(program, null);
         }
     }
 

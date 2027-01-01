@@ -41,7 +41,7 @@ public final class NativeOverlay {
         uniform float shadowStrength;
         uniform int shadowsOn;
         #define VPISO_CLASSIC_STYLE
-        """ + NativeStyle.GLSL + NativeOwnerMetadata.GLSL + NativeSourceSurface.GLSL + """
+        """ + NativeStyle.GLSL + NativeSunbeams.GLSL + NativeOwnerMetadata.GLSL + NativeSourceSurface.GLSL + """
         // Resolve the receiver before evaluating the pack. Keeping a single
         // foreground lighting call also avoids inlining the whole pack for each
         // possible wall, mesh, canopy and tabletop branch.
@@ -54,6 +54,9 @@ public final class NativeOverlay {
             vec3 ray=normalize(vec3(-inverseNative[2].x,inverseNative[2].z*2.4494896,-inverseNative[2].y));
             solar=at+ray*travel.x+normalize(uSunDir)*travel.y;
             return true;
+          }
+          if(abs(abs(surface.a)-7.0)<.1) {
+            n=vec3(0,1,0);solar=at;return true;
           }
           if(abs(abs(surface.a)-5.0)<.1) {
             n=vec3(0,1,0);solar=at+normal.xyz;return true;
@@ -173,9 +176,13 @@ public final class NativeOverlay {
               } else if(abs(abs(surface.a)-2.0)<.1) { floorPos=surface.xyz;floorValid=true; }
               // Change each native contribution once, using the selected pack's
               // light ratio. A foreground model can never relocate a native floor.
+              vpIsoLastOutdoors=0.0;
+              vpIsoLastSunLit=1.0;
+              vec3 vpIsoBeamPos=floorValid?floorPos:pos;
+              bool waterSurface=surfacesOn!=0 && abs(abs(surface.a)-7.0)<.1;
               vec3 floorColor=ground;
               bool floorRelit=false;
-              if(floorValid && relightOn!=0) {
+              if(floorValid && relightOn!=0 && !waterSurface) {
                 ivec2 square=ivec2(floor(-uSceneOrigin.xz-floorPos.xz))-nativeVisibleOrigin;
                 bool inside=all(greaterThanEqual(square,ivec2(0))) && all(lessThan(square,ivec2(64)));
                 vec4 owner=metadataOn!=0?nativeOwner:texture(nativeMetadata,uv);
@@ -233,17 +240,33 @@ public final class NativeOverlay {
                   resolved=vpIsoProxyReceiver(surface,hasProxyNormal?proxyNormal:texture(nativeNormals,uv),at,n,solar,base,outdoors);
                 if(!resolved && fallbackWallId>=2)
                   resolved=vpIsoWallReceiver(fallbackWallId,pos,at,n,solar,base);
-                if(resolved)bodyRatio=vpIsoLightingRatio(at,n,outdoors,base,solar);
+                if(resolved) {
+                  bodyRatio=vpIsoLightingRatio(at,n,outdoors,base,solar);
+                  vpIsoBeamPos=at;
+                }
               }
               color.rgb=mix(ground,floorColor,fade)+body*mix(vec3(1),bodyRatio,fade);
-            } else if(d>0.0 && d<1.0) {
-              vec3 ground=clamp(texture(nativeGround,uv).rgb,vec3(0.0),color.rgb);
-              color.rgb=ground+(color.rgb-ground);
+              if(vpIsoSunbeamsOn!=0 && vpIsoLastOutdoors>0.5) {
+                vec3 rayInto=normalize(vec3(-inverseNative[2].x,inverseNative[2].z*2.4494896,-inverseNative[2].y));
+                vec3 toEye=rayInto.y<0.0?-rayInto:rayInto;
+                float vis=smoothstep(0.01,0.08,dot(color.rgb,vec3(0.2126,0.7152,0.0722)));
+                vec3 beam=vpIsoSunbeam(vpIsoBeamPos,toEye,vpIsoLastOutdoors*vis,vpIsoLastSunLit);
+                color.rgb+=beam*(1.0-min(color.rgb,vec3(1.0))*0.45)*fade;
+              }
             }
           }
           outputColor=vpIsoStyle(color);
         }
         """;
+
+    /** Local units outside Viewpoint's game-reserved range (1..2) to eliminate D70 sampler warnings. */
+    static final int UNIT_DEPTH = 20;
+    static final int UNIT_SHADOW_MAP = 31;
+    private static final int[] OVERLAY_UNITS = { 0, 3, 4, 7, 8, 9, 10, 11, 12, 13, 16, UNIT_DEPTH, UNIT_SHADOW_MAP };
+    private static final Object UNKNOWN_PACK = new Object();
+    private static volatile Object cloudSunbeamFailedPack;
+
+    public static void resetFaults() { cloudSunbeamFailedPack = null; }
 
     private GlProgram program;
     private Object programPack;
@@ -253,7 +276,7 @@ public final class NativeOverlay {
     private final NativeSurfaces surfaces=new NativeSurfaces();
     private int vao, color, depth, width, height, output;
     private final int[] viewport = new int[4];
-    private final int[] savedTextures = new int[17], savedSamplers = new int[17];
+    private final int[] savedTextures = new int[OVERLAY_UNITS.length], savedSamplers = new int[OVERLAY_UNITS.length];
     private boolean copiedDepth;
     private boolean reportedReadSource;
     private int ground, groundCopy;
@@ -265,7 +288,16 @@ public final class NativeOverlay {
     private final java.nio.FloatBuffer wallPixels=org.lwjgl.BufferUtils.createFloatBuffer(NativeGround.WALL_OWNERS*4+NativeGround.SOURCE_OWNERS*12);
     private NativeRelightMask relightMask;
     private final java.nio.ByteBuffer visiblePixels=org.lwjgl.BufferUtils.createByteBuffer(64*64*2);
+    private final byte[] lastRelightPixels=new byte[64*64], lastRelightExterior=new byte[64*64];
+    private boolean relightUploaded;
+    private int lastRelightX, lastRelightY, lastRelightZ;
+    private NativeCloudShadows.State cloudShadows;
+    private final NativeCloudShadows.State cloudScratch=new NativeCloudShadows.State();
+    private NativeSunbeams.State sunbeams;
+    private final NativeSunbeams.State sunbeamScratch=new NativeSunbeams.State();
     public void relight(int base,int valid,NativeRelightMask mask) {relight=base;validity=valid;relightMask=mask;}
+    public void cloudShadows(NativeCloudShadows.State state) {cloudShadows=state;}
+    public void sunbeams(NativeSunbeams.State state) {sunbeams=state;}
     public void ground(int texture) { ground=texture; }
     public void metadata(int texture) { metadata=texture; }
     public void floor(int texture) {floor=texture;}
@@ -342,10 +374,11 @@ public final class NativeOverlay {
         int active = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
         int[] lampState=NativeLampShadows.save();
         int[] textures = savedTextures, samplers = savedSamplers;
-        for (int i = 0; i < 17; i++) {
-            GL13.glActiveTexture(GL13.GL_TEXTURE0 + i);
-            textures[i] = GL11.glGetInteger(i == 2 ? GL30.GL_TEXTURE_BINDING_2D_ARRAY : GL11.GL_TEXTURE_BINDING_2D);
-            samplers[i] = GL30.glGetIntegeri(GL33.GL_SAMPLER_BINDING, i);
+        for (int idx = 0; idx < OVERLAY_UNITS.length; idx++) {
+            int unit = OVERLAY_UNITS[idx];
+            GL13.glActiveTexture(GL13.GL_TEXTURE0 + unit);
+            textures[idx] = GL11.glGetInteger(unit == UNIT_SHADOW_MAP ? GL30.GL_TEXTURE_BINDING_2D_ARRAY : GL11.GL_TEXTURE_BINDING_2D);
+            samplers[idx] = GL30.glGetIntegeri(GL33.GL_SAMPLER_BINDING, unit);
         }
         try (NativeLighting.Scope lighting=NativeLighting.open(effects.needsShadows()?NativeShadowMaps.scene():null,receiver)) {
             if (program == null || programPack!=GlProgram.pack()) {
@@ -362,14 +395,35 @@ public final class NativeOverlay {
             GL11.glDisable(GL11.GL_DEPTH_TEST); GL11.glDepthMask(false);
             GL11.glDisable(GL11.GL_BLEND); GL11.glDisable(GL11.GL_ALPHA_TEST); GL11.glDisable(GL11.GL_CULL_FACE);
             GL11.glColorMask(true, true, true, true);
-            for (int i = 0; i < 17; i++) {
-                if(i==14 || i==15)continue; // VP lighting owns 14; PZO may own 15.
-                GL13.glActiveTexture(GL13.GL_TEXTURE0 + i); GL33.glBindSampler(i, 0);
-                if(i==5 || i==6) continue; // VP owns light atlas5 and sun cascade6.
-                GL11.glBindTexture(i == 2 ? GL30.GL_TEXTURE_2D_ARRAY : GL11.GL_TEXTURE_2D, i == 0 ? color : i == 1 ? depth : i == 2 ? map : i==3 ? groundCopy : i==4 ? surfaces.texture() : i==8 ? metadataCopy : i==9?relightCopy:i==10?validityCopy:i==11?visible:i==12?wallOwners:i==13?surfaces.solar():i==16?floorCopy:surfaces.normals());
+            for (int unit : OVERLAY_UNITS) {
+                GL13.glActiveTexture(GL13.GL_TEXTURE0 + unit); GL33.glBindSampler(unit, 0);
+                if (unit == UNIT_SHADOW_MAP) {
+                    GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, map);
+                } else {
+                    int tex = switch (unit) {
+                        case 0 -> color;
+                        case UNIT_DEPTH -> depth;
+                        case 3 -> groundCopy;
+                        case 4 -> surfaces.texture();
+                        case 7 -> surfaces.normals();
+                        case 8 -> metadataCopy;
+                        case 9 -> relightCopy;
+                        case 10 -> validityCopy;
+                        case 11 -> visible;
+                        case 12 -> wallOwners;
+                        case 13 -> surfaces.solar();
+                        case 16 -> floorCopy;
+                        default -> 0;
+                    };
+                    GL11.glBindTexture(GL11.GL_TEXTURE_2D, tex);
+                }
             }
+            GL13.glActiveTexture(GL13.GL_TEXTURE0 + 5); GL33.glBindSampler(5, 0);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0 + 6); GL33.glBindSampler(6, 0);
             boolean rebase=relight!=0 && validity!=0 && relightMask!=null;
-            if(relightMask!=null) {
+            if(relightMask!=null && (!relightUploaded || lastRelightX!=relightMask.x || lastRelightY!=relightMask.y
+                    || lastRelightZ!=relightMask.z || !java.util.Arrays.equals(lastRelightPixels,relightMask.pixels)
+                    || !java.util.Arrays.equals(lastRelightExterior,relightMask.exterior))) {
                 GL13.glActiveTexture(GL13.GL_TEXTURE0+11);
                 int unpack=GL11.glGetInteger(org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
                 GL11.glPushClientAttrib(GL11.GL_CLIENT_PIXEL_STORE_BIT);
@@ -379,6 +433,10 @@ public final class NativeOverlay {
                     for(int i=0;i<64*64;i++)visiblePixels.put(relightMask.pixels[i]).put(relightMask.exterior[i]);
                     visiblePixels.flip();
                     GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D,0,0,0,64,64,GL30.GL_RG,GL11.GL_UNSIGNED_BYTE,visiblePixels);
+                    System.arraycopy(relightMask.pixels,0,lastRelightPixels,0,64*64);
+                    System.arraycopy(relightMask.exterior,0,lastRelightExterior,0,64*64);
+                    lastRelightX=relightMask.x;lastRelightY=relightMask.y;lastRelightZ=relightMask.z;
+                    relightUploaded=true;
                 } finally {
                     GL11.glPopClientAttrib();org.lwjgl.opengl.GL15.glBindBuffer(org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER,unpack);
                 }
@@ -415,7 +473,8 @@ public final class NativeOverlay {
             }
             program.use();
             lighting.uniforms(program,map,count);
-            program.setInt("nativeColor", 0); program.setInt("nativeDepth", 1); program.setInt("shadowMap", 2);
+            program.setInt("nativeColor", 0); program.setInt("nativeDepth", UNIT_DEPTH);
+            if (program.has("shadowMap")) program.setInt("shadowMap", UNIT_SHADOW_MAP);
             program.setInt("nativeGround",3);
             program.setInt("nativeSurfaces",4);program.setInt("surfacesOn",surfaces.texture()!=0?1:0);
             program.setInt("nativeNormals",7);program.setInt("nativeMetadata",8);
@@ -445,6 +504,32 @@ public final class NativeOverlay {
             program.set("shadowDistance", effects.distance());
             program.set("shadowStrength", effects.shadowStrength());
             program.set("vpIsoNativeShadowSoftness",effects.softness());
+            viewpoint.render.SceneData activeScene=NativeShadowMaps.scene();
+            Object packKey = programPack != null ? programPack : UNKNOWN_PACK;
+            if (cloudSunbeamFailedPack != packKey) {
+                try {
+                    NativeCloudShadows.State activeClouds=null;
+                    if(shadowReady && sun && (effects.needsCloudShadows() || effects.needsSunbeams())) {
+                        activeClouds=cloudShadows!=null?cloudShadows:NativeCloudShadows.resolveForRender(activeScene,effects,true,cloudScratch);
+                        if(activeClouds.active || activeClouds.fieldReady) NativeCloudShadows.bind();
+                    }
+                    NativeCloudShadows.applyUniforms(program,activeClouds);
+                    NativeSunbeams.State activeBeams=null;
+                    if(shadowReady && sun && effects.needsSunbeams()) {
+                        activeBeams=sunbeams!=null?sunbeams:NativeSunbeams.resolveForRender(activeScene,effects,activeClouds,false,sunbeamScratch);
+                    }
+                    NativeSunbeams.applyUniforms(program,activeBeams);
+                } catch (Throwable error) {
+                    cloudSunbeamFailedPack = packKey;
+                    NativeCloudShadows.applyUniforms(program, null);
+                    NativeSunbeams.applyUniforms(program, null);
+                    System.out.println("[VPISO] cloud shadows/sunbeams disabled for current shader pack after error; core shadows remain active:");
+                    error.printStackTrace(System.out);
+                }
+            } else {
+                NativeCloudShadows.applyUniforms(program, null);
+                NativeSunbeams.applyUniforms(program, null);
+            }
             NativeLampShadows.uniforms(program);
             program.setInt("vpIsoLampsOn",shadowReady && lamps?1:0);
             program.set("vpIsoLampStrength",effects.shadowStrength());
@@ -456,10 +541,11 @@ public final class NativeOverlay {
             GL30.glBindVertexArray(vao); GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
         } finally {
             NativeLampShadows.restore(lampState);
-            for (int i = 0; i < 17; i++) {
-                GL13.glActiveTexture(GL13.GL_TEXTURE0 + i);
-                GL11.glBindTexture(i == 2 ? GL30.GL_TEXTURE_2D_ARRAY : GL11.GL_TEXTURE_2D, textures[i]);
-                GL33.glBindSampler(i, samplers[i]);
+            for (int idx = 0; idx < OVERLAY_UNITS.length; idx++) {
+                int unit = OVERLAY_UNITS[idx];
+                GL13.glActiveTexture(GL13.GL_TEXTURE0 + unit);
+                GL11.glBindTexture(unit == UNIT_SHADOW_MAP ? GL30.GL_TEXTURE_2D_ARRAY : GL11.GL_TEXTURE_2D, textures[idx]);
+                GL33.glBindSampler(unit, samplers[idx]);
             }
             GL13.glActiveTexture(active);
         }
@@ -474,11 +560,24 @@ public final class NativeOverlay {
             var active = GlProgram.pack();
             if (active == null || active.pack == null || active.pack.builtIn) throw error;
             var fallback = IsometricShaders.builtInBase(active.pack);
-            if (fallback == null || fallback == active.pack) throw error;
+            if (fallback != null && fallback != active.pack) {
+                try {
+                    System.out.println("[VPISO] custom shader pack '" + active.pack.id
+                            + "' native overlay shader fell back to '" + fallback.id + "' (" + error.getMessage() + ").");
+                    return GlProgram.fromSources("VPISO native effects",
+                            new GlProgram.Sources(VERTEX, null, null, null, NativeLighting.fragment(FRAGMENT, fallback)),
+                            Map.of(), Map.of(), List.of("VPISO native effects"));
+                } catch (IllegalStateException baseError) {
+                    error = baseError;
+                }
+            }
+            var library = (viewpoint.platform.ShaderPack) GameAccess.call("viewpoint.platform.ShaderPacks", "find", null,
+                    new Class<?>[] { String.class }, "library");
+            if (library == null || library == active.pack || library == fallback) throw error;
             System.out.println("[VPISO] custom shader pack '" + active.pack.id
-                    + "' native overlay shader fell back to '" + fallback.id + "' (" + error.getMessage() + ").");
+                    + "' native overlay shader fell back to 'library' (" + error.getMessage() + ").");
             return GlProgram.fromSources("VPISO native effects",
-                    new GlProgram.Sources(VERTEX, null, null, null, NativeLighting.fragment(FRAGMENT, fallback)),
+                    new GlProgram.Sources(VERTEX, null, null, null, NativeLighting.fragment(FRAGMENT, library)),
                     Map.of(), Map.of(), List.of("VPISO native effects"));
         }
     }

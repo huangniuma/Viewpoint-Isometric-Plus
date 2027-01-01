@@ -16,7 +16,34 @@ public final class NativeOverlayDrawer extends TextureDraw.GenericDrawer {
     private static final NativeVPWaterOverlay waterOverlay = new NativeVPWaterOverlay();
     private static final NativeGrassOverlay grassOverlay = new NativeGrassOverlay();
     private static final NativeSnowOverlay snowOverlay = new NativeSnowOverlay();
+    private static final Object UNKNOWN_PACK = new Object();
+    private static volatile Object waterFailedPack, grassFailedPack, snowFailedPack, shadowMapFailedPack;
     private final int[] samplers = new int[19];
+
+    public static void resetFaults() {
+        waterFailedPack = grassFailedPack = snowFailedPack = shadowMapFailedPack = null;
+        NativeOverlay.resetFaults();
+    }
+
+    private static Object packKey() {
+        Object active = viewpoint.platform.GlProgram.pack();
+        return active != null ? active : UNKNOWN_PACK;
+    }
+
+    private static String packLabel(Object key) {
+        if (key instanceof viewpoint.platform.ShaderPacks.Active active && active.pack != null && active.pack.id != null) {
+            return active.pack.id;
+        }
+        return "unknown";
+    }
+
+    private static void recoverGl(int drawFbo, int readFbo) {
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawFbo);
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readFbo);
+        GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        GL11.glColorMask(true, true, true, true);
+        GL11.glDepthMask(false);
+    }
     private final Matrix4f[] matrices = { new Matrix4f(), new Matrix4f(), new Matrix4f() };
     private final float[] texels = new float[3];
     private final Frame frame;
@@ -25,6 +52,8 @@ public final class NativeOverlayDrawer extends TextureDraw.GenericDrawer {
     public final Matrix4f handView = new Matrix4f();
     public final NativeVPWaterOverlay.Snapshot water = new NativeVPWaterOverlay.Snapshot();
     public final NativeRelightMask relightMask=new NativeRelightMask();
+    public final NativeCloudShadows.State cloudShadows=new NativeCloudShadows.State();
+    public final NativeSunbeams.State sunbeams=new NativeSunbeams.State();
     public IsometricEffects effects = IsometricEffects.DEFAULT;
     public NativeStyle.Grade grade = NativeStyle.NEUTRAL;
     public boolean releaseScene = true;
@@ -47,6 +76,8 @@ public final class NativeOverlayDrawer extends TextureDraw.GenericDrawer {
         overlay.metadata(nativeOcclusion);
         overlay.floor(nativeFloor);
         overlay.relight(NativeGround.relightTexture(),NativeGround.relightValidity(),relightMask);
+        overlay.cloudShadows(cloudShadows);
+        overlay.sunbeams(sunbeams);
         NativeGround.finish();
         // A pack can be unloaded between capture and the queued draw. Keep the
         // original framebuffer intact and let the next ready frame resume.
@@ -68,9 +99,40 @@ public final class NativeOverlayDrawer extends TextureDraw.GenericDrawer {
         GL11.glPushClientAttrib(GL11.GL_CLIENT_ALL_ATTRIB_BITS);
         try {
             Retirement.collect();
-            if (effects.water()) waterOverlay.draw(frame, receiver, water, true, waterDepthBias, rotation);
-            if (effects.grass() && nativeOcclusion!=0) grassOverlay.draw(frame, receiver,nativeGround,nativeOcclusion);
-            if (effects.snow() && nativeOcclusion!=0) snowOverlay.draw(frame,shadowReceiver,nativeGround,nativeOcclusion,nativeFloor);
+            Object currentPack = packKey();
+            if (effects.water() && waterFailedPack != currentPack) {
+                try {
+                    waterOverlay.draw(frame, receiver, water, true, waterDepthBias, rotation, cloudShadows);
+                } catch (Throwable error) {
+                    waterFailedPack = currentPack;
+                    recoverGl(drawFbo, readFbo);
+                    System.out.println("[VPISO] VP water overlay disabled for shader pack '" + packLabel(currentPack)
+                            + "' after error; core shadows remain active:");
+                    error.printStackTrace(System.out);
+                }
+            }
+            if (effects.grass() && nativeOcclusion != 0 && grassFailedPack != currentPack) {
+                try {
+                    grassOverlay.draw(frame, receiver, nativeGround, nativeOcclusion);
+                } catch (Throwable error) {
+                    grassFailedPack = currentPack;
+                    recoverGl(drawFbo, readFbo);
+                    System.out.println("[VPISO] VP grass overlay disabled for shader pack '" + packLabel(currentPack)
+                            + "' after error; core shadows remain active:");
+                    error.printStackTrace(System.out);
+                }
+            }
+            if (effects.snow() && nativeOcclusion != 0 && snowFailedPack != currentPack) {
+                try {
+                    snowOverlay.draw(frame, shadowReceiver, nativeGround, nativeOcclusion, nativeFloor);
+                } catch (Throwable error) {
+                    snowFailedPack = currentPack;
+                    recoverGl(drawFbo, readFbo);
+                    System.out.println("[VPISO] VP snow overlay disabled for shader pack '" + packLabel(currentPack)
+                            + "' after error; core shadows remain active:");
+                    error.printStackTrace(System.out);
+                }
+            }
             if (!effects.needsShadows() && !effects.needsStyle()) {
                 return;
             }
@@ -80,18 +142,28 @@ public final class NativeOverlayDrawer extends TextureDraw.GenericDrawer {
             float range = 1f;
             for (Matrix4f matrix : matrices) matrix.identity();
             java.util.Arrays.fill(texels, 0f);
-            if (effects.needsShadows() && overlay.hasDepth()) {
-                IsometricBridge.rendering(frame);
-                int layers = effects.distance() <= 22f ? 1 : effects.distance() <= 64f ? 2 : 3;
-                if (NativeShadowMaps.draw(frame.scene, effects.resolution(), layers,overlay.surfaces(shadowReceiver),effects,handView)) {
-                    count = NativeShadowMaps.count(); map = NativeShadowMaps.texture(); size = NativeShadowMaps.size();
-                    range = NativeShadowMaps.depthRange();
-                    for (int i = 0; i < count; i++) {
-                        matrices[i].set(NativeShadowMaps.matrix(i));
-                        texels[i] = 2f * NativeShadowMaps.reach(i) / size;
+            if (effects.needsShadows() && overlay.hasDepth() && shadowMapFailedPack != currentPack) {
+                try {
+                    IsometricBridge.rendering(frame);
+                    int layers = effects.distance() <= 22f ? 1 : effects.distance() <= 64f ? 2 : 3;
+                    if (NativeShadowMaps.draw(frame.scene, effects.resolution(), layers, overlay.surfaces(shadowReceiver), effects, handView)) {
+                        count = NativeShadowMaps.count(); map = NativeShadowMaps.texture(); size = NativeShadowMaps.size();
+                        range = NativeShadowMaps.depthRange();
+                        for (int i = 0; i < count; i++) {
+                            matrices[i].set(NativeShadowMaps.matrix(i));
+                            texels[i] = 2f * NativeShadowMaps.reach(i) / size;
+                        }
                     }
+                } catch (Throwable error) {
+                    shadowMapFailedPack = currentPack;
+                    count = 0; map = 0; size = 0;
+                    recoverGl(drawFbo, readFbo);
+                    System.out.println("[VPISO] dynamic shadow maps disabled for shader pack '" + packLabel(currentPack)
+                            + "' after error; native color style remains active:");
+                    error.printStackTrace(System.out);
+                } finally {
+                    IsometricBridge.rendering(null);
                 }
-                IsometricBridge.rendering(null);
             }
             overlay.grade(grade);
             overlay.draw(shadowReceiver, effects, map, matrices, texels, range, size, count, frame.scene.sunStrength);

@@ -5,9 +5,16 @@ import java.util.*;
 
 /** Changes only the native tree camera; texture selection, wind and stencil drawing remain native. */
 public final class RotationTrees {
+    // Native FBORenderTrees emits sprite bottom at local Y = 0 and the 32px root skirt
+    // (16px at 1x) up to Y = 32 / (32 * sqrt(6)) = 1 / sqrt(6) across all five sprite sizes,
+    // matching Viewpoint TileMeshes.plantFoot * plantUp so the trunk base stands at Y = 0.
+    static final float TRUNK_FOOT_Y = 0.4082483f;
     private static final ThreadLocal<RotationCamera.Snapshot> DRAWING = new ThreadLocal<>();
+    private static final ThreadLocal<viewpoint.render.FarRelief.Lift> RELIEF = new ThreadLocal<>();
     private static final ThreadLocal<Order> ORDER = new ThreadLocal<>();
     private static final String TREE = "zombie.iso.fboRenderChunk.FBORenderTrees$Tree";
+
+    public record Scope(RotationCamera.Snapshot snapshot, viewpoint.render.FarRelief.Lift relief) {}
 
     /** Same-plane roots need one ordering for both alpha blending and actual depth. */
     public static Order order(List<Object> records) {
@@ -17,13 +24,17 @@ public final class RotationTrees {
         Map<Root, Double> planes = new HashMap<>();
         IdentityHashMap<Object, Root> owners = new IdentityHashMap<>();
         Matrix4f view = snapshot.view();
+        viewpoint.render.FarRelief.Lift lift = RELIEF.get();
         for (Object record : records) {
             Root root = new Root(value(record,"x"), value(record,"y"), value(record,"z"));
             owners.put(record, root);
-            // Upright native billboards span Y; their plane depends on the two map
-            // axes, including XL crown/trunk records sharing the same root.
-            planes.put(root, view.m02() * (snapshot.camX() - (double) root.x)
-                    + view.m22() * (snapshot.camY() - (double) root.y));
+            // FBORenderTrees stores tree.x = square.x + 1, tree.y = square.y + 1; the true
+            // 3D trunk axis matches Viewpoint's PlantGather center at (square.x + 0.5, square.y + 0.5).
+            double rx = (double) root.x - 0.5, ry = (double) root.y - 0.5;
+            double yScene = (root.z - snapshot.camZ()) * 2.4494896 + (lift == null ? 0.0 : lift.scene(rx, ry));
+            planes.put(root, view.m02() * (snapshot.camX() - rx)
+                    + view.m12() * yScene
+                    + view.m22() * (snapshot.camY() - ry));
         }
         List<Root> roots = new ArrayList<>(planes.keySet());
         roots.sort(Comparator.comparingDouble(planes::get));
@@ -80,7 +91,7 @@ public final class RotationTrees {
         Order order = ORDER.get();
         float offset = order == null ? 0f : order.depths.getOrDefault(tree, 0f);
         if (offset == 0f) return 0f;
-        return offset * DRAWING.get().clipW(value(tree,"x"),value(tree,"y"),value(tree,"z"));
+        return offset * DRAWING.get().clipW(value(tree,"x") - 0.5f, value(tree,"y") - 0.5f, value(tree,"z"));
     }
     private static float value(Object tree,String field) {
         return ((Number) GameAccess.field(TREE,field,tree)).floatValue();
@@ -106,6 +117,18 @@ public final class RotationTrees {
         if (previous == null) DRAWING.remove(); else DRAWING.set(previous);
     }
 
+    public static Scope begin(RotationCamera.Snapshot snapshot, viewpoint.render.FarRelief.Lift relief) {
+        Scope previous = new Scope(DRAWING.get(), RELIEF.get());
+        if (snapshot == null) DRAWING.remove(); else DRAWING.set(snapshot);
+        if (relief == null) RELIEF.remove(); else RELIEF.set(relief);
+        return previous;
+    }
+
+    public static void end(Scope previous) {
+        if (previous == null || previous.snapshot == null) DRAWING.remove(); else DRAWING.set(previous.snapshot);
+        if (previous == null || previous.relief == null) RELIEF.remove(); else RELIEF.set(previous.relief);
+    }
+
     public static boolean active() { return DRAWING.get() != null; }
 
     public static float groundDepth(Object tree) {
@@ -115,8 +138,8 @@ public final class RotationTrees {
     /** Separate the native leaf overlay from its own bark without moving the tree's world depth. */
     public static float leafDepth(Object tree) {
         RotationCamera.Snapshot snapshot = DRAWING.get();
-        float x = ((Number) GameAccess.field("zombie.iso.fboRenderChunk.FBORenderTrees$Tree", "x", tree)).floatValue();
-        float y = ((Number) GameAccess.field("zombie.iso.fboRenderChunk.FBORenderTrees$Tree", "y", tree)).floatValue();
+        float x = ((Number) GameAccess.field("zombie.iso.fboRenderChunk.FBORenderTrees$Tree", "x", tree)).floatValue() - 0.5f;
+        float y = ((Number) GameAccess.field("zombie.iso.fboRenderChunk.FBORenderTrees$Tree", "y", tree)).floatValue() - 0.5f;
         float z = ((Number) GameAccess.field("zombie.iso.fboRenderChunk.FBORenderTrees$Tree", "z", tree)).floatValue();
         // The native shader adds userDepth before perspective division. Scale by W
         // so a small, stable window-depth separation survives the remote camera.
@@ -142,7 +165,7 @@ public final class RotationTrees {
             if (view.m22() < 0f ? y < py : y > py) return false;
         }
         float[] screen = new float[3];
-        if (!snapshot.project(x, y, z, screen)) return false;
+        if (!snapshot.project(x + 0.5, y + 0.5, z, screen)) return false;
         Object world = GameAccess.field("zombie.iso.IsoWorld", "instance", null);
         Object cell = GameAccess.field("zombie.iso.IsoWorld", "currentCell", world);
         return (Boolean) GameAccess.call("zombie.iso.IsoCell", "isInStencil", cell,
@@ -169,8 +192,20 @@ public final class RotationTrees {
         float length = (float) Math.hypot(rx, rz);
         rx /= length; rz /= length;
         Matrix4f billboard = new Matrix4f().m00(rx).m02(rz).m20(-rz).m22(rx);
-        matrix.set(view).translate((float) (snapshot.camX() - x), (float) ((z - snapshot.camZ()) * 2.4494896),
-                (float) (snapshot.camY() - y)).mul(billboard).translate(0f, -.71999997f, 0f);
+        // Anchor the billboard at the true tile center (square + 0.5), matching Viewpoint's
+        // 3D tree shadow caster. Vanilla FBORenderTrees' -0.72 shift compensated for
+        // IsoCamera.playerOffsetY (-56px), which IsoCameraMath.fit already includes; shifting
+        // by -TRUNK_FOOT_Y (-32px) places the trunk base cleanly at scene Y = floor + relief.
+        double rootX = (double) x - 0.5;
+        double rootY = (double) y - 0.5;
+        viewpoint.render.FarRelief.Lift lift = RELIEF.get();
+        float liftY = lift == null ? 0f : lift.scene(rootX, rootY);
+        matrix.set(view)
+                .translate((float) (snapshot.camX() - rootX),
+                           (float) ((z - snapshot.camZ()) * 2.4494896) + liftY,
+                           (float) (snapshot.camY() - rootY))
+                .mul(billboard)
+                .translate(0f, -TRUNK_FOOT_Y, 0f);
         GameAccess.call("zombie.core.opengl.MatrixStack", "push", stack, new Class<?>[] { Matrix4f.class }, matrix);
         return true;
     }

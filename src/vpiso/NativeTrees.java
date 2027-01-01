@@ -80,6 +80,7 @@ public final class NativeTrees extends TextureDraw.GenericDrawer {
     private Object batch;
     private int hidden,records;
     public RotationCamera.Snapshot rotation;
+    private viewpoint.render.FarRelief.Lift renderRelief;
 
     public void reset() { release(); seen.clear(); trees.clear(); modeled.clear(); frame=null; hidden=records=0; }
 
@@ -210,8 +211,10 @@ public final class NativeTrees extends TextureDraw.GenericDrawer {
         // This draw-only camera also covers yaw zero. Capture must keep the original
         // null rotation, otherwise its native obstruction test would be replaced.
         RotationCamera.Snapshot previous = rotation;
+        viewpoint.render.FarRelief.Lift previousRelief = renderRelief;
         rotation = new RotationCamera.Snapshot(context.jitteredProjection, context.view,
                 frame.camX, frame.camY, frame.camZ, context.width, context.height, 1f, 0f);
+        renderRelief = frame.scene != null ? frame.scene.relief : null;
         GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
         GL11.glPushClientAttrib(GL11.GL_CLIENT_ALL_ATTRIB_BITS);
         try {
@@ -222,10 +225,11 @@ public final class NativeTrees extends TextureDraw.GenericDrawer {
             // stays in VP coordinates, shared with the tree draw-only camera.
             GL30.glBlitFramebuffer(viewport[0], viewport[1], viewport[0] + viewport[2], viewport[1] + viewport[3],
                     0, 0, context.width, context.height, GL11.GL_STENCIL_BUFFER_BIT, GL11.GL_NEAREST);
-            try {NativeTreeLighting.begin(context,highlighted);render();}
+            try {NativeTreeLighting.begin(context,highlighted,renderRelief);render();}
             finally {NativeTreeLighting.end();}
         } finally {
             rotation = previous;
+            renderRelief = previousRelief;
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
             GL30.glBindVertexArray(vao);
             GL11.glPopClientAttrib();
@@ -238,7 +242,7 @@ public final class NativeTrees extends TextureDraw.GenericDrawer {
 
     @Override public void render() {
         GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
-        RotationCamera.Snapshot previousRotation = RotationTrees.begin(rotation);
+        RotationTrees.Scope previousRotation = RotationTrees.begin(rotation, renderRelief);
         RotationTrees.Order order = null;
         try {
             @SuppressWarnings("unchecked")

@@ -49,6 +49,7 @@ public final class NativeTreeLighting {
         uniform mat4 vpTreeProjection, vpTreeInverse;
         uniform float vpTreeDepth;
         uniform float vpTreeGroundDepth;
+        uniform float vpTreeFloorY;
         in vec2 vTreeUv;
         in vec4 vColor;
         in vec3 vTreePos;
@@ -72,7 +73,7 @@ public final class NativeTreeLighting {
           if(vpTreeArt.a<0.01 || vpTreeArt.a*vColor.a<=1.0/255.0)discard;
           vPos=vTreePos;
           gl_FragDepth=gl_FragCoord.z;
-          float floorY=float(vpTreeLevel)*2.4494896-vpTreeOrigin.y;
+          float floorY=vpTreeFloorY;
           if(vPos.y<floorY) {
             // The illustration spreads below the upright trunk. Lay that skirt
             // onto its own floor along the same screen ray, preserving its art
@@ -98,9 +99,10 @@ public final class NativeTreeLighting {
         }
         """;
     private static GlProgram program;
-    private static int materialId, locMvp = -1, locDepth = -1, locGroundDepth = -1, locLevel = -1, locHighlight = -1;
+    private static int materialId, locMvp = -1, locDepth = -1, locGroundDepth = -1, locLevel = -1, locHighlight = -1, locFloorY = -1;
     private static Object pack;
     private static FrameContext active;
+    private static viewpoint.render.FarRelief.Lift activeRelief;
     private static Set<Object> highlighted;
     private static Object tree;
     private static final Matrix4f mvp=new Matrix4f();
@@ -108,7 +110,7 @@ public final class NativeTreeLighting {
     private static Object projectionStack,modelStack,outlineProgram,vboInstance;
     private static boolean mvpReady;
     private static final class DrawHandles {
-        static final MethodHandle RUN_PROGRAM, RUN_USER_DEPTH, SHADER_ID, STACK_PEEK, VBO_FORCE_DEPTH, TREE_Z;
+        static final MethodHandle RUN_PROGRAM, RUN_USER_DEPTH, SHADER_ID, STACK_PEEK, VBO_FORCE_DEPTH, TREE_X, TREE_Y, TREE_Z;
         static {
             try {
                 var lookup = MethodHandles.lookup();
@@ -127,6 +129,10 @@ public final class NativeTreeLighting {
                 Field fForce = vboCls.getDeclaredField("forceUserDepth"); fForce.setAccessible(true);
                 VBO_FORCE_DEPTH = lookup.unreflectGetter(fForce).asType(MethodType.methodType(Float.class, Object.class));
                 Class<?> treeCls = GameAccess.type("zombie.iso.fboRenderChunk.FBORenderTrees$Tree");
+                Field fX = treeCls.getDeclaredField("x"); fX.setAccessible(true);
+                TREE_X = lookup.unreflectGetter(fX).asType(MethodType.methodType(float.class, Object.class));
+                Field fY = treeCls.getDeclaredField("y"); fY.setAccessible(true);
+                TREE_Y = lookup.unreflectGetter(fY).asType(MethodType.methodType(float.class, Object.class));
                 Field fZ = treeCls.getDeclaredField("z"); fZ.setAccessible(true);
                 TREE_Z = lookup.unreflectGetter(fZ).asType(MethodType.methodType(float.class, Object.class));
             } catch (ReflectiveOperationException e) { throw new ExceptionInInitializerError(e); }
@@ -134,6 +140,10 @@ public final class NativeTreeLighting {
     }
 
     public static void begin(FrameContext context,Set<Object> highlights) {
+        begin(context, highlights, null);
+    }
+
+    public static void begin(FrameContext context,Set<Object> highlights,viewpoint.render.FarRelief.Lift relief) {
         if(active!=null)throw new IllegalStateException("Nested native tree light");
         Object surfaces=GameAccess.field("viewpoint.render.WorldRenderer","surfaces",null);
         int selectedId=((GlProgram)GameAccess.field("viewpoint.render.SurfacePass","light",surfaces)).id();
@@ -146,8 +156,9 @@ public final class NativeTreeLighting {
             locGroundDepth=GL20.glGetUniformLocation(id,"vpTreeGroundDepth");
             locLevel=GL20.glGetUniformLocation(id,"vpTreeLevel");
             locHighlight=GL20.glGetUniformLocation(id,"vpTreeHighlight");
+            locFloorY=GL20.glGetUniformLocation(id,"vpTreeFloorY");
         }
-        active=context;highlighted=highlights;
+        active=context;activeRelief=relief;highlighted=highlights;
         Object core=GameAccess.staticCall("zombie.core.Core","getInstance");
         projectionStack=GameAccess.field("zombie.core.Core","projectionMatrixStack",core);
         modelStack=GameAccess.field("zombie.core.Core","modelViewMatrixStack",core);
@@ -188,7 +199,7 @@ public final class NativeTreeLighting {
         try {
             if(active!=null)GameAccess.call("viewpoint.render.ShadowPass","bind",
                     GameAccess.field("viewpoint.render.WorldRenderer","shadows",null),new Class<?>[]{boolean.class},false);
-        } finally {active=null;highlighted=null;tree=null;projectionStack=modelStack=outlineProgram=vboInstance=null;mvpReady=false;}
+        } finally {active=null;activeRelief=null;highlighted=null;tree=null;projectionStack=modelStack=outlineProgram=vboInstance=null;mvpReady=false;}
     }
     public static Object tree(Object current) {
         Object previous=tree;
@@ -220,7 +231,17 @@ public final class NativeTreeLighting {
             float depth=forced!=null?forced:(float)DrawHandles.RUN_USER_DEPTH.invokeExact(run);
             if(locDepth>=0)GL20.glUniform1f(locDepth,depth);
             if(locGroundDepth>=0)GL20.glUniform1f(locGroundDepth,RotationTrees.groundDepth(tree));
-            if(locLevel>=0)GL20.glUniform1i(locLevel,(int)(float)DrawHandles.TREE_Z.invokeExact(tree));
+            float tz=(float)DrawHandles.TREE_Z.invokeExact(tree);
+            if(locLevel>=0)GL20.glUniform1i(locLevel,(int)tz);
+            if(locFloorY>=0) {
+                float liftY=0f;
+                if(activeRelief!=null) {
+                    double rx=(float)DrawHandles.TREE_X.invokeExact(tree)-0.5;
+                    double ry=(float)DrawHandles.TREE_Y.invokeExact(tree)-0.5;
+                    liftY=activeRelief.scene(rx,ry);
+                }
+                GL20.glUniform1f(locFloorY,tz*2.4494896f-(float)active.scene.originY+liftY);
+            }
             if(locHighlight>=0)GL20.glUniform1i(locHighlight,highlighted.contains(tree)?1:0);
             return previous;
         } catch(Throwable error) {

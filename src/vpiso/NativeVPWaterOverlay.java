@@ -23,7 +23,7 @@ import viewpoint.render.SceneData;
 
 /** VP waves on the original image. No VP model, world color, or atmospheric LUT is required. */
 public final class NativeVPWaterOverlay {
-    private static final int[] UNITS = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 122, 125, 126};
+    private static final int[] UNITS = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 122, 125, 126, NativeCloudShadows.UNIT};
     private static final String HEADER = """
         #version 330
         #extension GL_ARB_shader_storage_buffer_object : enable
@@ -51,7 +51,7 @@ public final class NativeVPWaterOverlay {
         #define VIEWPOINT_SKY_LEVEL
         uniform vec3 uSkyLevel;
         uniform vec3 uFogColor;
-        uniform float uSunStrength, uExposure;
+        uniform float uSunStrength, uExposure, vpIsoWaterTime;
         float nativeShore(vec2 p) {
           vec2 world=nativeCam.xy-p;
           vec2 at=world-nativeGrid.xy-.5, f=fract(at);
@@ -64,8 +64,49 @@ public final class NativeVPWaterOverlay {
         }
         vec3 landBody() { return uSkyLevel*uSunColor*uSunStrength; }
         vec3 landSky(vec3 n) { return uSkyLevel; }
-        """;
+        """ + NativeCloudShadows.GLSL;
     private static final String MAIN = """
+        #if VPISO_OPTICS || VPISO_SOMBER
+        vec4 vpIsoWaterReflect(vec2 baseUv, float waterDepth, vec3 worldN) {
+          vec2 waveTilt = vec2(worldN.x - worldN.z, worldN.x + worldN.z) * 0.014;
+          const int STEPS = 10;
+          const float MAX_REACH = 0.22;
+          for (int i = 1; i <= STEPS; i++) {
+            float f = float(i) / float(STEPS);
+            vec2 su = baseUv + vec2(waveTilt.x * (0.35 + 0.65 * f), f * f * MAX_REACH + waveTilt.y * f);
+            if (su.x <= 0.002 || su.x >= 0.998 || su.y <= 0.002 || su.y >= 0.998) break;
+            float sd = texture(uDepth, su).r;
+            if (sd > 0.0 && sd < waterDepth - 0.0005) {
+              vec3 col = texture(nativeColor, su).rgb;
+              if (dot(col, vec3(0.2126, 0.7152, 0.0722)) < 0.008) continue;
+              float edgeFade = smoothstep(0.002, 0.06, min(min(su.x, 1.0 - su.x), min(su.y, 1.0 - su.y)));
+              float distFade = 1.0 - smoothstep(0.25, 1.0, f);
+              return vec4(pow(max(col, vec3(0.0)), vec3(2.2)), edgeFade * distFade);
+            }
+          }
+          return vec4(0.0);
+        }
+        float vpIsoSparkleHash(vec2 p) {
+          vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+          p3 += dot(p3, p3.yzx + 33.33);
+          return fract((p3.x + p3.y) * p3.z);
+        }
+        vec3 vpIsoWaterGlint(vec3 pos, vec3 n, vec3 v, float cloudLit) {
+          if (uSunStrength <= 0.04 || uSunDir.y <= 0.05 || cloudLit <= 0.05) return vec3(0.0);
+          vec3 h = normalize(uSunDir + v);
+          float ndh = max(dot(n, h), 0.0);
+          vec2 wp = -(uSceneOrigin.xz + pos.xz);
+          float t = vpIsoWaterTime * 0.85;
+          vec2 flow = wp * 3.8 + vec2(t * 0.55, -t * 0.40) + n.xz * 2.2;
+          vec2 cell = floor(flow);
+          vec2 f = fract(flow) - 0.5;
+          float r0 = vpIsoSparkleHash(mod(cell, 4096.0));
+          float phase = sin(6.2831853 * fract(t * (0.45 + 0.65 * r0) + r0));
+          float spot = exp(-dot(f, f) * 18.0) * max(phase, 0.0);
+          float glint = pow(ndh, 36.0) * (0.55 + 1.85 * spot * spot);
+          return uSunColor * (uSunStrength * cloudLit * glint * 0.45);
+        }
+        #endif
         void main() {
           vec4 original=texture(nativeColor,uv);
           outputColor=original;
@@ -120,18 +161,26 @@ public final class NativeVPWaterOverlay {
           vec3 v=normalize(uEye-pos);
           float rough=surfaceRoughness(MATERIAL_WATER);
           vec3 n=waterWaves(pos,length(pos-uEye),span,rough);
+          float vpIsoCloud=vpIsoCloudFactor(pos);
           vec3 albedo=waterAlbedo(pos,v,n);
-          vec3 water=shade(albedo,vec4(uSkyLevel,1.0),n,max(uSunDir.y,0.0));
-          water+=specularClamped(skySpecular(n,v,rough,WATER_F0,uSkyLevel,1.0)
-              +bodySpecular(n,v,rough,WATER_F0,max(uSunDir.y,0.0)));
+          vec3 water=shade(albedo,vec4(uSkyLevel,1.0),n,max(uSunDir.y,0.0)*vpIsoCloud)*mix(0.64,1.0,vpIsoCloud);
+          vec4 refl=vpIsoWaterReflect(uv,d,n);
+          float reflF=.02+.98*pow(1.0-max(dot(v,n),0.0),5.0);
+          water=mix(water,refl.rgb,refl.a*clamp(reflF*3.5,0.0,0.45));
+          water+=specularClamped(skySpecular(n,v,rough,WATER_F0,uSkyLevel,mix(0.76,1.0,vpIsoCloud))
+              +bodySpecular(n,v,rough,WATER_F0,max(uSunDir.y,0.0)*vpIsoCloud)
+              +vpIsoWaterGlint(pos,n,v,vpIsoCloud));
         #elif VPISO_OPTICS
           WaterSurface s=waterSurface(pos,length(pos-uEye),span);
           vec3 v=normalize(uEye-pos);
           vec3 white=max(uSkyLevel,vec3(0.0));
-          vec3 under=underwater(pos,v,s,white,max(uSunDir.y,0.0));
-          vec3 mirror=skyColor(reflect(-v,s.mirror),uHorizon,uZenith,uSunDir,uSunColor,uSunStrength)*SKY_BRIGHTNESS;
+          float vpIsoCloud=vpIsoCloudFactor(pos);
+          vec3 under=underwater(pos,v,s,white,max(uSunDir.y,0.0)*vpIsoCloud)*mix(0.55,1.0,vpIsoCloud);
+          vec3 mirror=skyColor(reflect(-v,s.mirror),uHorizon,uZenith,uSunDir,uSunColor,uSunStrength)*SKY_BRIGHTNESS*mix(0.82,1.0,vpIsoCloud);
+          vec4 refl=vpIsoWaterReflect(uv,d,s.normal);
+          mirror=mix(mirror,refl.rgb,refl.a*0.65);
           float fresnel=.02+(max(1.0-s.rough,.02)-.02)*pow(1.0-max(dot(v,s.mirror),0.0),5.0);
-          vec3 water=mix(under,mirror,fresnel)+specularClamped(bodySpecular(s.normal,v,ROUGH_WATER,.02,1.0));
+          vec3 water=mix(under,mirror,fresnel)+specularClamped(bodySpecular(s.normal,v,ROUGH_WATER,.02,vpIsoCloud)+vpIsoWaterGlint(pos,s.normal,v,vpIsoCloud));
           water=mix(water,white*.8,waterFoam(pos,s));
         #else
           ivec2 row=ivec2(0,int(nativeGrid.w));
@@ -182,6 +231,11 @@ public final class NativeVPWaterOverlay {
 
     public void draw(Frame frame, NativeReceiver receiver, Snapshot snapshot, boolean enabled, float depthBias,
                      RotationCamera.Snapshot rotation) {
+        draw(frame, receiver, snapshot, enabled, depthBias, rotation, null);
+    }
+
+    public void draw(Frame frame, NativeReceiver receiver, Snapshot snapshot, boolean enabled, float depthBias,
+                     RotationCamera.Snapshot rotation, NativeCloudShadows.State cloudShadows) {
         if (!enabled || !snapshot.ready()) return;
         int[] viewport = viewportScratch; GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
         if (viewport[2]<=0 || viewport[3]<=0) return;
@@ -283,7 +337,10 @@ public final class NativeVPWaterOverlay {
             bind(0,GL11.GL_TEXTURE_2D,color); bind(1,GL11.GL_TEXTURE_2D,depth); bind(2,GL11.GL_TEXTURE_2D,tiles);
             bind(3,GL30.GL_TEXTURE_2D_ARRAY,waves); bind(4,GL30.GL_TEXTURE_2D_ARRAY,rain);
             if(toneLut!=0) bind(8,GL12.GL_TEXTURE_3D,toneLut);
+            boolean hasClouds = cloudShadows != null && cloudShadows.active && cloudShadows.opacity > 0.001f;
+            if (hasClouds) NativeCloudShadows.bind();
             program.use(); program.setInt("nativeColor",0); program.setInt("uDepth",1); program.setInt("nativeTiles",2);
+            NativeCloudShadows.applyUniforms(program, hasClouds ? cloudShadows : null);
             program.setInt("nativeCorners",5);
             program.setInt("nativeFlow",9);
             program.set("nativeFlowGrid",(float)snapshot.flowX,(float)snapshot.flowY,(float)snapshot.flowWidth,(float)snapshot.flowHeight);
@@ -312,7 +369,7 @@ public final class NativeVPWaterOverlay {
                     ARGS_CONTEXT,context)).floatValue());
             program.set("uHorizon",scene.fogR,scene.fogG,scene.fogB); program.set("uZenith",scene.zenithR,scene.zenithG,scene.zenithB);
             program.set("uSunTrue",scene.sunTrueX,scene.sunTrueY,scene.sunTrueZ);
-            program.set("uWind",scene.windX,scene.windZ); program.set("uRainStrength",scene.rain); program.set("uRainClock",scene.time%600f);
+            program.set("uWind",scene.windX,scene.windZ); program.set("uRainStrength",scene.rain); program.set("uRainClock",scene.time%600f); program.set("vpIsoWaterTime",scene.time%600f);
             program.set("uReliefGrid",snapshot.hasFlow?1f:0f,0f,0f,0f);
             program.set("uReliefCamera",frame.camX,frame.camY);
             program.set("uReliefFlowCells",(float)snapshot.flowCellsX,(float)snapshot.flowCellsY);

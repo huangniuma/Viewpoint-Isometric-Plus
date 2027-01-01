@@ -118,6 +118,7 @@ public final class NativeWater {
             bodyCount += produce(water, index, player, body, z, false, rotation);
             shoreCount += produce(water, index, player, shore, z, true, rotation);
         }
+        RealWaterCompatibility.queueSpray(rotation);
         if (!announced && bodyCount + shoreCount > 0) {
             announced = true;
             System.out.println("[VPISO] native IsoWater producers active; raw on-screen squares; body="

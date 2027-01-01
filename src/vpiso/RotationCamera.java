@@ -8,6 +8,7 @@ import viewpoint.core.Frame;
 public final class RotationCamera {
     private static volatile float yaw;
     private static volatile Snapshot latest;
+    private static volatile Snapshot lastRendered;
     private static volatile boolean requested;
     private static float savedYaw;
     private static float savedCutawayScale = 1f;
@@ -27,6 +28,7 @@ public final class RotationCamera {
         if (next != yaw || next != 0f && rangeChanged) {
             yaw = next;
             latest = null;
+            if (next == 0f) lastRendered = null;
             RotationInteraction.cameraChanged();
         }
     }
@@ -38,7 +40,12 @@ public final class RotationCamera {
     public static float savedYawDegrees() { return savedYaw; }
     public static int quarterTurns() { return Math.floorMod(Math.round(yawDegrees() / 90f), 4); }
     public static Snapshot snapshot() { return active() ? latest : null; }
-    public static void clearSnapshot() { latest = null; }
+    public static Snapshot displaySnapshot() {
+        if (!active()) return null;
+        Snapshot current = latest;
+        return current != null ? current : lastRendered;
+    }
+    public static void clearSnapshot() { latest = null; lastRendered = null; }
 
     /** MovePose recreates its native start direction before every interpolation. */
     public static void transitionStart(float[] direction) {
@@ -68,20 +75,21 @@ public final class RotationCamera {
     }
 
     public static Snapshot capture(Frame frame, Matrix4f view, int width, int height, float zoom) {
-        if (!active()) { latest = null; return null; }
+        if (!active()) { latest = null; lastRendered = null; return null; }
         Snapshot result = new Snapshot(frame.scene.projection, view, frame.camX, frame.camY,
                 frame.camZ, width, height, zoom, yawDegrees());
         latest = result;
+        lastRendered = result;
         return result;
     }
 
     public static boolean project(double x, double y, double z, float[] screen) {
-        Snapshot state = snapshot();
+        Snapshot state = displaySnapshot();
         return state != null && state.project(x, y, z, screen);
     }
 
     public static boolean ground(double x, double y, double z, double[] world) {
-        Snapshot state = snapshot();
+        Snapshot state = displaySnapshot();
         return state != null && state.ground(x, y, z, world);
     }
 

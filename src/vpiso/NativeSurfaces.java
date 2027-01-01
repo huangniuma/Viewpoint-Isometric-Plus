@@ -89,7 +89,10 @@ public final class NativeSurfaces {
           // and foliage retain the original proximity guard.
           bool ownedSolid=vpIsoSourceKey.y>0.0 && vpIsoPlantRoot.w<.5
               && dot(vpIsoSurfaceNormal,vpIsoSurfaceNormal)>.6;
-          if(!ownedSolid && distance(nativePos,vpIsoSurfacePos)>1.25) discard;
+          bool waterPlane=vpIsoSurfaceKind>6.5;
+          if(waterPlane) {
+            if(nativePos.y>vpIsoSurfacePos.y+.35 || vpIsoSurfacePos.y-nativePos.y>4.5) discard;
+          } else if(!ownedSolid && distance(nativePos,vpIsoSurfacePos)>1.25) discard;
           vec3 face=cross(dFdx(vpIsoSurfacePos),dFdy(vpIsoSurfacePos));
           // Match VP Surface.resolve: foliage uses its upward sentinel normal,
           // independently of which crossed card wins the depth test.
@@ -325,12 +328,13 @@ public final class NativeSurfaces {
                     """);
             v=once(v,"gl_Position = uViewProjection * vec4(lifted, 1.0);",
                     "vpIsoSurfacePos=lifted; vpIsoSurfaceBase=(standing?foot.y:aMesh.w)+offset.y;"
-                    +" vpIsoSurfaceKind=(vFlags & FLAG_ROOF)!=0?3.0:(vFlags & (FLAG_SOLID_FLOOR | FLAG_WATER | FLAG_BAKED_FLOOR))!=0?2.0:1.0;"
+                    +" vpIsoSurfaceKind=(vFlags & FLAG_ROOF)!=0?3.0:(vFlags & FLAG_WATER)!=0?7.0:(vFlags & (FLAG_SOLID_FLOOR | FLAG_BAKED_FLOOR))!=0?2.0:1.0;"
                     +" gl_Position = uViewProjection * vec4(lifted, 1.0);");
         } else {
             v=once(v,"gl_Position = uViewProjection * world;",
                     "vpIsoSourceKey=vec2(0); vpIsoPlantRoot=vec4(0); vpIsoPlantBounds=vec3(0); vpIsoSurfacePos=world.xyz; vpIsoSurfaceNormal=vNormal; vpIsoSurfaceBase=stand.y; vpIsoSurfaceKind=1.0; gl_Position=uViewProjection*world;");
         }
+        if(mesh) f=once(f,"if ((vFlags & FLAG_WATER) != 0) discard;","if ((vFlags & FLAG_WATER) != 0) return;");
         f=f.replace("void main()","void vpIsoSurfaceOriginal()")+"\n"+OUTPUT;
         GlProgram result=GlProgram.fromSources("VPISO receiver "+fragment,new GlProgram.Sources(v,null,null,null,f),
                 Map.of(),Map.of(),List.of("VPISO surface receiver"));

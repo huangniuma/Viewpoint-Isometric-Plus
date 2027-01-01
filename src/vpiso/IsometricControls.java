@@ -16,8 +16,8 @@ public final class IsometricControls {
     public static final String COLOR = PAGE + "/Color";
     public static final String ENVIRONMENT = PAGE + "/Environment";
     private static SettingsWindow.Button prepareButton, resetDirectionButton;
-    private static LiveSettings.Toggle enabledSetting, lighting, models, rotation, water, grass, snow, shadows, lightweightShadows, shadowPreload, style, frameGeneration;
-    private static LiveSettings.Number cutawayRange, shadowStrength, softness, distance, styleStrength, exposure, saturation, contrast;
+    private static LiveSettings.Toggle enabledSetting, lighting, models, rotation, water, grass, snow, shadows, cloudShadows, sunbeams, lightweightShadows, shadowPreload, style, frameGeneration;
+    private static LiveSettings.Number cutawayRange, shadowStrength, cloudShadowStrength, sunbeamStrength, softness, distance, styleStrength, exposure, saturation, contrast;
     private static LiveSettings.Choice quality, frameGenerationRate;
     private static volatile IsometricEffects effects = Main.lighting() ? IsometricEffects.DEFAULT : IsometricEffects.OFF;
 
@@ -78,13 +78,19 @@ public final class IsometricControls {
             }
             if (Main.lighting()) {
                 water = toggle("water", "VP water effects", ENVIRONMENT, false);
-                water.describe(IsometricText.localize("Enable VP waves and water shading in either view. With PoolPit loaded, this preference is saved and the extra water layer stays off."));
+                water.describe(IsometricText.localize("Enable VP waves, reflections and sun sparkles in either view. With PoolPit or Real Water loaded, this preference is saved and the extra VP water layer automatically yields so their own water remains intact."));
                 grass = toggle("grass", "VP grass in isometric view", ENVIRONMENT, false);
                 grass.describe(IsometricText.localize("Shows VP's grass in either model mode, including wind and trampling. Uses VP World / Grass quality and style; Grass must not be Off. Saved automatically."));
                 snow = toggle("snow", "Viewpoint snow and tracks", ENVIRONMENT, false);
                 snow.describe(IsometricText.localize("Adds Viewpoint's accumulated ground snow and footprints to the original world appearance. Uses Viewpoint World / Snow quality; Snow must not be Off. 3D mode keeps its existing snow settings. Saved automatically."));
                 shadows = toggle("shadows", "Sun, moon and lamp shadows", SHADOWS, true);
                 shadows.describe(IsometricText.localize("With lighting and environment effects enabled, controls sun, moon, lamp, flashlight and headlight shadows in both views. Light quality follows the selected VP shader pack."));
+                cloudShadows = toggle("cloudShadows", "Cloud shadows", SHADOWS, true);
+                cloudShadows.describe(IsometricText.localize("Adds drifting wind-driven cloud shadows across outdoor ground, walls, roofs, vehicles and characters in both views, including packs without built-in cloud maps. Automatically yields if PZ Optimization's own cloud shadows are active in classic view. Saved automatically."));
+                cloudShadowStrength = number("cloudShadowStrength", "Cloud shadow strength", SHADOWS, 0f, 1f, .05f, .65f);
+                sunbeams = toggle("sunbeams", "Cloud sunbeams", SHADOWS, false);
+                sunbeams.describe(IsometricText.localize("Optional atmospheric effect (off by default for maximum sharpness and performance). Adds 3D volumetric sunlight shafts breaking through moving cloud gaps onto outdoor ground, buildings, trees and water in both views. Automatically fades at night, in storms and indoors. Saved automatically."));
+                sunbeamStrength = number("sunbeamStrength", "Sunbeam strength", SHADOWS, 0f, 1f, .05f, .55f);
                 lightweightShadows = toggle("lightweightShadows", "Lightweight dynamic shadows", SHADOWS, false);
                 lightweightShadows.describe(IsometricText.localize("Only characters, zombies, animals, vehicles, trees, buildings and placed inventory items cast dynamic shadows. Other surfaces still receive shadows. Works in both model modes; requires dynamic shadows. Saved automatically."));
                 shadowPreload = toggle("shadowPreload", "Shadow preload optimization", SHADOWS, true);
@@ -125,7 +131,8 @@ public final class IsometricControls {
         } else if (current == IsometricEffects.OFF || !matches(current)) {
             effects = new IsometricEffects(shadows.get(), shadowStrength.get(), softness.get(), distance.get(),
                     1024 << quality.get(), style.get(), styleStrength.get(), exposure.get(), saturation.get(), contrast.get(),
-                    useWater(), grass.get(), lightweightShadows.get(), snow.get());
+                    useWater(), grass.get(), lightweightShadows.get(), snow.get(),
+                    cloudShadows.get(), cloudShadowStrength.get(), sunbeams.get(), sunbeamStrength.get());
         }
         if (prepareButton.take()) {
             try {
@@ -147,7 +154,7 @@ public final class IsometricControls {
     }
 
     // Keep the saved toggle intact. Suppress duplicate water once at publication.
-    private static boolean useWater() { return water.get() && !PoolPitCompatibility.loaded(); }
+    private static boolean useWater() { return water.get() && !PoolPitCompatibility.loaded() && !RealWaterCompatibility.active(); }
 
     // A queued frame owns its immutable values. Only publish a new record after an edit.
     private static boolean matches(IsometricEffects e) {
@@ -155,7 +162,9 @@ public final class IsometricControls {
                 && e.softness() == softness.get() && e.distance() == distance.get() && e.resolution() == (1024 << quality.get())
                 && e.style() == style.get() && e.styleStrength() == styleStrength.get() && e.exposure() == exposure.get()
                 && e.saturation() == saturation.get() && e.contrast() == contrast.get() && e.water() == useWater()
-                && e.grass() == grass.get() && e.lightweightShadows() == lightweightShadows.get() && e.snow() == snow.get();
+                && e.grass() == grass.get() && e.lightweightShadows() == lightweightShadows.get() && e.snow() == snow.get()
+                && e.cloudShadows() == cloudShadows.get() && e.cloudShadowStrength() == cloudShadowStrength.get()
+                && e.sunbeams() == sunbeams.get() && e.sunbeamStrength() == sunbeamStrength.get();
     }
 
     private static LiveSettings.Toggle toggle(String key, String label, String place, boolean initial) {

@@ -54,6 +54,8 @@ public final class IsometricBridge {
     private static final FlagLocal<Boolean> NATIVE_SHADOW_CAPTURE = new FlagLocal<>();
     private static final RefLocal<Frame> RENDERING = new RefLocal<>();
     private static final RefLocal<IsometricEffects> MODEL_EFFECTS = new RefLocal<>();
+    private static final RefLocal<NativeCloudShadows.State> MODEL_CLOUDS = new RefLocal<>();
+    private static final RefLocal<NativeSunbeams.State> MODEL_SUNBEAMS = new RefLocal<>();
     private static final ThreadLocal<Boolean> NATIVE_WATER = new ThreadLocal<>();
     private static final ThreadLocal<Object> SELF = new ThreadLocal<>();
     private static final Frame[] FRAMES = { new Frame(), new Frame(), new Frame() };
@@ -184,21 +186,36 @@ public final class IsometricBridge {
     public static Frame renderFrame() { return RENDERING.fastGet(); }
     public static void rendering(Frame frame) {
         MODEL_EFFECTS.remove();
+        MODEL_CLOUDS.remove();
+        MODEL_SUNBEAMS.remove();
         NATIVE_WATER.remove();
         if (frame == null) RENDERING.remove(); else RENDERING.set(frame);
     }
     public static void modelRendering(Frame frame, IsometricEffects effects) {
         RENDERING.set(frame);
         MODEL_EFFECTS.set(effects);
+        MODEL_CLOUDS.remove();
+        MODEL_SUNBEAMS.remove();
         NATIVE_WATER.remove();
     }
     public static void modelWorldRendering(Frame frame, IsometricEffects effects) {
-        modelWorldRendering(frame, effects, true);
+        modelWorldRendering(frame, effects, true, null, null);
     }
     public static void modelWorldRendering(Frame frame, IsometricEffects effects, boolean nativeWater) {
+        modelWorldRendering(frame, effects, nativeWater, null, null);
+    }
+    public static void modelWorldRendering(Frame frame, IsometricEffects effects, boolean nativeWater, NativeCloudShadows.State clouds) {
+        modelWorldRendering(frame, effects, nativeWater, clouds, null);
+    }
+    public static void modelWorldRendering(Frame frame, IsometricEffects effects, boolean nativeWater,
+                                           NativeCloudShadows.State clouds, NativeSunbeams.State sunbeams) {
         modelRendering(frame, effects.withWater(false));
+        if (clouds != null) MODEL_CLOUDS.set(clouds);
+        if (sunbeams != null) MODEL_SUNBEAMS.set(sunbeams);
         NATIVE_WATER.set(PoolPitCompatibility.nativeWater(nativeWater));
     }
+    public static NativeCloudShadows.State renderCloudShadows() { return MODEL_CLOUDS.fastGet(); }
+    public static NativeSunbeams.State renderSunbeams() { return MODEL_SUNBEAMS.fastGet(); }
     public static boolean usesNativeWater() { return Boolean.TRUE.equals(NATIVE_WATER.get()); }
     public static boolean modelRendering() { return MODEL_EFFECTS.isSet(); }
     public static IsometricEffects renderEffects() { return MODEL_EFFECTS.fastGet(); }
@@ -274,7 +291,12 @@ public final class IsometricBridge {
     /** A reconnect/new save owns fresh transient state, while user preferences stay intact. */
     public static void newSession() {
         PoolPitCompatibility.newSession();
+        RealWaterCompatibility.newSession();
         NativeSpriteShadows.endWorld();
+        NativeCloudShadows.newSession();
+        NativeLighting.invalidateCaches();
+        NativeOverlayDrawer.resetFaults();
+        IsoDrawer.resetFaults();
         resetMode();
         IsometricFrameGeneration.newSession();
         failed = nativeDepthMissing = false;
@@ -282,6 +304,7 @@ public final class IsometricBridge {
         lastHalfHeight = 0f; captureFit = null;
         RotationCamera.clearSnapshot();
         RotationInteraction.cameraChanged();
+        RotationInteraction.newSession();
         NativeIsoState.newSession();
     }
 
@@ -344,7 +367,7 @@ public final class IsometricBridge {
             zombie.core.SpriteRenderer sprites = zombie.core.SpriteRenderer.instance;
             int index = bufferIndex(sprites);
             IsoDrawer drawer = modelDrawer(index);
-            drawer.effects = PoolPitCompatibility.effects(IsometricControls.effects());
+            drawer.effects = RealWaterCompatibility.effects(PoolPitCompatibility.effects(IsometricControls.effects()));
             RotationCamera.refresh();
             RotationInteraction.prepareFrame();
             Object nativeRenderer;
@@ -354,6 +377,7 @@ public final class IsometricBridge {
                 if (drawer.effects.water()) {
                     NativeOverlayDrawer waterDrawer = overlayDrawer(index);
                     waterDrawer.effects = drawer.effects.waterOnly();
+                    waterDrawer.cloudShadows.copyFrom(drawer.cloudShadows);
                     waterDrawer.releaseScene = false;
                     waterDrawer.waterDepthBias = drawer.rotation == null ? -.001f : -.00001f;
                     waterDrawer.rotation = drawer.rotation;
@@ -398,7 +422,7 @@ public final class IsometricBridge {
         if (!Main.compatible || !enabled || modelsEnabled || failed || View.enabled || !BuildPin.supported()) return;
         Frame captured = null;
         try {
-            IsometricEffects selected = PoolPitCompatibility.effects(IsometricControls.effects());
+            IsometricEffects selected = RealWaterCompatibility.effects(PoolPitCompatibility.effects(IsometricControls.effects()));
             boolean wantsGeneration = IsometricControls.frameGeneration();
             if (!selected.any() && !wantsGeneration) { publishedStatus = "All effects are off. Original rendering."; return; }
             int player = zombie.iso.IsoCamera.frameState.playerIndex;
@@ -444,6 +468,8 @@ public final class IsometricBridge {
                 float reach=effects.grass()?Math.max(effects.distance(),viewpoint.render.Grass.reach()):effects.distance();
                 captureShadows(frame, cell, character, player,effects.snow()?Math.max(reach,96f):reach);
             } else if(generation) captureMotion(frame,cell,character);
+            NativeCloudShadows.capture(frame.scene, effects, true, drawer.cloudShadows);
+            NativeSunbeams.capture(frame.scene, effects, drawer.cloudShadows, false, drawer.sunbeams);
             if(effects.needsShadows())drawer.relightMask.capture(frame,cell,player);
             if (effects.water()) {
                 if (!effects.needsShadows() && !effects.grass() && !effects.snow()) {
@@ -501,6 +527,8 @@ public final class IsometricBridge {
                 Settings.rooms = false; // Portal visibility is meant for a camera inside the room.
                 prepareWeather(frame, cell);
                 captureWorld(frame, cell, character, player, drawer.effects.distance());
+                NativeCloudShadows.capture(frame.scene, drawer.effects, false, drawer.cloudShadows);
+                NativeSunbeams.capture(frame.scene, drawer.effects, drawer.cloudShadows, true, drawer.sunbeams);
                 IsometricVisibility.apply(frame, cell, player);
                 drawer.reflections.capture(frame, cell, player);
                 drawer.nativeTrees.reset();
